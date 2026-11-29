@@ -472,9 +472,10 @@ def bars(payload, measures, show_dates=False, theme="light", title=None, regime=
     fig.update_xaxes(tickvals=quarters,
                      ticktext=_axis_labels(quarters, payload, show_dates),
                      tickangle=0)
-    fig.update_yaxes(title=_short(payload, measures[0]) if len(measures) == 1
-                     else None,
-                     range=[0, 100] if percentile else None)
+    # The bars' own axis only: the market regime's VIX axis keeps its title and scale.
+    fig.update_layout(yaxis=dict(title=_short(payload, measures[0]) if len(measures) == 1
+                                 else None,
+                                 range=[0, 100] if percentile else None))
     fig.update_layout(
         barmode="group",
         showlegend=len(measures) > 1,
@@ -504,8 +505,10 @@ def _add_regime(fig, quarters, rows_by_q, t):
         hovertext=[_regime.hover_text(readings[q]) if q in read else "" for q in quarters],
         hovertemplate="%{hovertext}<extra></extra>",
     ))
+    # tickmode "auto": the VIX ticks on its own round values, not on the bars' gridlines
+    # (newer plotly lines an overlaid axis up with the main one unless told otherwise).
     fig.update_layout(yaxis2=dict(title="VIX", overlaying="y", side="right", showgrid=False,
-                                  rangemode="tozero", color=t["muted"]))
+                                  rangemode="tozero", color=t["muted"], tickmode="auto"))
     if len(read) < len(quarters):
         return (f"market regime on {len(read)} of {len(quarters)} quarters "
                 "(read 2 weeks before each report)")
