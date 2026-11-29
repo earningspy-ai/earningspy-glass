@@ -21,11 +21,25 @@ imports = lambda tree: [(n.module or "").split(".")[0] if isinstance(n, ast.Impo
                         for a in (n.names if isinstance(n, ast.Import) else [None])]
 
 
+# An extra may bring its own dependency, imported by its module alone.
+EXTRAS = {"ui.py": {"marimo"}}
+
+
 @pytest.mark.parametrize("name", SOURCE)
 def test_only_plotly_requests_and_the_standard_library(name):
     import sys
     allowed = set(sys.stdlib_module_names) | {"plotly", "requests", "earningspy_glass", "IPython"}
-    assert set(imports(ast.parse(SOURCE[name]))) <= allowed
+    assert set(imports(ast.parse(SOURCE[name]))) <= allowed | EXTRAS.get(name, set())
+
+
+def test_importing_the_package_never_imports_an_extra():
+    """``import earningspy_glass`` works without the extras installed, and loads none of them."""
+    import subprocess
+    import sys
+    code = ("import sys, earningspy_glass; "
+            "print(sorted(m for m in ('marimo',) if m in sys.modules))")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout
+    assert out.strip() == "[]"
 
 
 @pytest.mark.parametrize("name", SOURCE)

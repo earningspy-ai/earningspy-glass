@@ -83,6 +83,24 @@ is checked when you make it, and fonts are names of fonts already on the reader'
 machine: nothing is downloaded. A theme is a plain value: nothing is registered or
 shared, and a figure's recipe records only its name.
 
+## Dashboards in marimo
+
+`pip install "earningspy-glass[marimo]"` adds chart components for
+[marimo](https://marimo.io) notebooks. A dashboard is a list of cards; each card draws
+its chart under a **Show controls** fold, with controls built from the data in hand
+and a Chart | Table switch:
+
+```python
+from earningspy_glass.ui import Chart, controls_for, grid
+
+cards = [Chart("value", "Value against quality", peers, "scatter", {"x": "pe", "y": "roic"}),
+         Chart("grades", "Report card", peers, "grade_card")]
+ui = controls_for(cards)     # in one cell: changing a control never fetches again
+grid(cards, ui)              # in the next: one card per row
+```
+
+`grid(cards, ui, theme=mine)` draws the whole dashboard in a theme of your own.
+
 ## Tiers
 
 Live data needs a key from [earningspy.ai](https://earningspy.ai). **bronze** is every

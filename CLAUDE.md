@@ -34,7 +34,8 @@ python -m build                                # after touching pyproject.toml
 
 1. **The API decides; this package draws.** No ranking, threshold, grade, median, orientation or judgement about a company is computed here. If a chart needs one, the API must deliver it: stop and say so. Adding to `_derived.py` is the maintainer's decision.
 2. **Say what a value is for, never how it is made.** No method, input, weight or threshold in a docstring, label, hover, error, test, commit or pull request.
-3. **Dependencies are plotly, requests and the standard library.** No pandas, no numpy.
+3. **Dependencies are plotly, requests and the standard library.** No pandas, no numpy. An optional extra may
+   add its own, imported by its module alone (`[marimo]`: `earningspy_glass.ui`); `import earningspy_glass` never loads it.
 4. **Only `_http.py` and `catalog.py` reach the network.** The key travels in a header over HTTPS and never reaches a figure, a message, a log or a file.
 5. **No real data in the repository.** Test companies are invented and their tickers start with `ZZ`.
 6. **A missing value is shown as missing,** with its reason. Never a zero, a guess or a silent drop.
