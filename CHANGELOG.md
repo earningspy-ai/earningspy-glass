@@ -4,6 +4,24 @@ All notable changes to earningspy-glass, which uses
 [semantic versioning](https://semver.org/). Before 1.0, a breaking change raises the minor
 version. This file is written by the release process.
 
+## [0.2.0](https://github.com/earningspy-ai/earningspy-glass/compare/v0.1.0...v0.2.0) (2026-11-29)
+
+
+### Added
+
+* **charts:** themes of your own, one object for every chart kind ([#6](https://github.com/earningspy-ai/earningspy-glass/issues/6)) ([e4457d4](https://github.com/earningspy-ai/earningspy-glass/commit/e4457d4f9dfbc578b85b70785ea4c8800dfe8574))
+* **ui:** chart components for marimo dashboards, as the [marimo] extra ([#7](https://github.com/earningspy-ai/earningspy-glass/issues/7)) ([1a22d80](https://github.com/earningspy-ai/earningspy-glass/commit/1a22d80254c90002c97d5ff0b32e33185af81c13))
+
+
+### Fixed
+
+* **timeline:** keep the market-regime axis titled VIX, on its own scale ([#5](https://github.com/earningspy-ai/earningspy-glass/issues/5)) ([7e2dd36](https://github.com/earningspy-ai/earningspy-glass/commit/7e2dd360df4869071aa5ebae430c605cc6e95a66))
+
+
+### Dependencies
+
+* update plotly requirement from &lt;7,&gt;=5.22 to &gt;=5.22,&lt;8 ([#3](https://github.com/earningspy-ai/earningspy-glass/issues/3)) ([99a2a43](https://github.com/earningspy-ai/earningspy-glass/commit/99a2a43dd6d341e9a235f9d7a2d69eaaf82257a5))
+
 ## [0.1.0]
 
 First release.
