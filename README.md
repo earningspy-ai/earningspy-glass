@@ -65,6 +65,24 @@ see them for the company in hand.
 `dumbbell` and `shift_scatter` need the before-and-after view: fetch with
 `frame="delta"` and a gold key.
 
+## Themes
+
+Every chart takes `theme=`: `"light"` (the default) or `"dark"`, or a `Theme` of your
+own, which changes every chart kind at once. Start from a built-in one and change a
+few fields:
+
+```python
+from earningspy_glass import LIGHT, Theme
+
+mine = Theme.from_base(LIGHT, name="mine", accent="#0f5753", bar_corner_radius=4)
+peers.plot("scatter", x="pe", y="roic", theme=mine)
+```
+
+A theme holds the colours (as `#rrggbb`), the palettes, the fonts and the bar style. It
+is checked when you make it, and fonts are names of fonts already on the reader's
+machine: nothing is downloaded. A theme is a plain value: nothing is registered or
+shared, and a figure's recipe records only its name.
+
 ## Tiers
 
 Live data needs a key from [earningspy.ai](https://earningspy.ai). **bronze** is every
