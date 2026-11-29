@@ -125,7 +125,7 @@ class TestDumbbell:
         assert fig.measures() == ["roic", "valuation_spread"]
 
     def test_colour_reads_the_measures_own_direction(self, delta):
-        t = P._THEMES["light"]
+        t = P._theme("light")
         colours = {f.y[0]: f.marker.color for f in g.plot(delta, "dumbbell").data[2::3]}
         labels = {m: P._name(delta, m) for m in ("roic", "pe")}
         match = lambda m: next(c for y, c in colours.items() if labels[m] in y)      # noqa: E731

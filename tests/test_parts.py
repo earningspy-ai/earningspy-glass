@@ -125,8 +125,8 @@ class TestRegime:
         assert regime.window_summary([{}]) is None and regime.window_summary([{"MARKET_STATE": None}]) is None
 
     def test_an_unknown_state_has_a_colour(self):
-        from earningspy_glass.graph_client import _THEMES
-        assert all(regime.state_color(s, _THEMES["light"]) for s in ("CALM", "NORMAL", "ELEVATED", "PANIC"))
+        from earningspy_glass.themes import LIGHT
+        assert all(regime.state_color(s, LIGHT.as_dict()) for s in ("CALM", "NORMAL", "ELEVATED", "PANIC"))
 
 
 class TestNotebookDefaults:

@@ -41,6 +41,15 @@ def test_bars_regime_adds_a_captioned_vix_line_on_a_second_axis(timeline_pre):
     assert "of" in fig.layout.title.text and "2 weeks before each report" in fig.layout.title.text
 
 
+def test_bars_regime_keeps_its_own_vix_axis(timeline_pre):
+    """The second axis is titled VIX and ticks on its own scale, while the bars' axis keeps the
+    measure's name: the two read as two different quantities."""
+    fig = bars(_with_regime(timeline_pre), "EPS", regime=True)
+    assert fig.layout.yaxis2.title.text == "VIX"
+    assert fig.layout.yaxis2.tickmode == "auto"
+    assert fig.layout.yaxis.title.text == "EPS"
+
+
 def test_bars_regime_without_regime_columns_fails_loudly(timeline_pre):
     with pytest.raises(ChartError, match="market regime is not on this timeline"):
         bars(timeline_pre, "EPS", regime=True)

@@ -40,6 +40,7 @@ import warnings
 import plotly.graph_objects as go
 
 from earningspy_glass import regime as _regime
+from earningspy_glass import themes as _themes
 from earningspy_glass._derived import nearest_in_size, outlier_tickers
 from earningspy_glass.errors import ChartError
 from earningspy_glass.filters import Filter, _norm_state, state_label
@@ -288,71 +289,26 @@ def nearest_peers(payload, focus, n=3, among=None):
 
 # --- themes -----------------------------------------------------------------
 #
-# Two palettes, one layout. Serif titles and a muted grid so the marks carry the
-# page rather than the chrome.
-#
-# The colour RAMPS are custom (not Plotly's stock scales) so they read punchy for
-# a financial surface rather than washing out:
-#   sequential  deep teal -> green, for a magnitude (market cap, volume). Never
-#               bottoms out to near-white, so the low end stays visible.
-#   diverging   amber (negative) -> neutral -> teal (positive), for a signed
-#               metric pivoting at zero. Colourblind-safer than red/green and
-#               distinctly fintech rather than traffic-light. Symmetric endpoints
-#               so equal magnitudes read equally strong either side of zero.
-# Each is a [[position, colour], …] list, which Plotly accepts anywhere a named
-# scale would go. Light and dark variants keep the endpoints legible on each ground.
+# One layout; the look comes from the theme (themes.py): serif titles and a muted grid so
+# the marks carry the page rather than the chrome.
 
-_SEQ_LIGHT = [[0.0, "#e5f5f0"], [0.25, "#99d8c9"], [0.5, "#41ae9a"],
-              [0.75, "#1a8a72"], [1.0, "#00443a"]]
-_SEQ_DARK = [[0.0, "#12403a"], [0.25, "#1a7a68"], [0.5, "#2ca88f"],
-             [0.75, "#5cc9b0"], [1.0, "#a7e8d8"]]
-_DIV_LIGHT = [[0.0, "#b3541e"], [0.25, "#d98032"], [0.5, "#f4f1ea"],
-              [0.75, "#2a9d8f"], [1.0, "#0f6e6e"]]
-_DIV_DARK = [[0.0, "#e0954a"], [0.25, "#c9772f"], [0.5, "#2b2f38"],
-             [0.75, "#3aa89a"], [1.0, "#6fd6c6"]]
-
-_THEMES = {
-    "light": {
-        "bg": "#ffffff", "panel": "#fbfaf8", "ink": "#1a1a1a",
-        "muted": "#6b6b6b", "grid": "#e8e6e1", "line": "#c9c5bd",
-        "accent": "#1f5c8b", "anchor": "#c0392b",
-        "sequential": _SEQ_LIGHT, "diverging": _DIV_LIGHT,
-        # Categorical palette for multi-series charts (radar / bar_pctile / donut).
-        # Anchor first so the focus company always reads in the anchor colour;
-        # the rest are drawn from the same muted family as the rest of the theme
-        # rather than ad-hoc hex, so a two-series chart matches a ten-series one.
-        "series": ["#c0392b", "#1f5c8b", "#2e7d5b", "#8a6d3b", "#6d5b8a",
-                   "#4a7a8c", "#a3562f"],
-    },
-    "dark": {
-        "bg": "#12141a", "panel": "#171a21", "ink": "#eceff4",
-        "muted": "#9aa3b2", "grid": "#252932", "line": "#39404e",
-        "accent": "#6cb6e0", "anchor": "#e8734a",
-        "sequential": _SEQ_DARK, "diverging": _DIV_DARK,
-        "series": ["#e8734a", "#6cb6e0", "#5cc39a", "#d0b56a", "#b59ad6",
-                   "#79c2d0", "#e0956a"],
-    },
-}
-
-_TITLE_FONT = "Iowan Old Style, Palatino, Georgia, serif"
-_BODY_FONT = "Inter, Helvetica Neue, Arial, sans-serif"
-
-
-def _theme(name):
-    if name not in _THEMES:
-        raise ChartError(
-            f"unknown theme {name!r} — choose one of {', '.join(_THEMES)}."
-        )
-    return _THEMES[name]
+def _theme(theme):
+    """The theme a chart draws with, as the plain dict the charts read: a built-in name
+    (``"light"``, ``"dark"``) or a :class:`~earningspy_glass.themes.Theme` of your own."""
+    return _themes.resolve(theme).as_dict()
 
 
 def _layout(fig, t, title, subtitle=None, height=620):
     fig.update_layout(
         template=None,
         paper_bgcolor=t["bg"], plot_bgcolor=t["panel"],
-        font=dict(family=_BODY_FONT, color=t["ink"], size=13),
+        barcornerradius=t["bar_corner_radius"],
+        # Any colour a chart doesn't set (a treemap's or a donut's parts) comes from the theme,
+        # never from plotly's own palette.
+        colorway=t["donut"],
+        font=dict(family=t["body_font"], color=t["ink"], size=13),
         title=dict(
-            text=(f"<span style='font-family:{_TITLE_FONT};font-size:21px'>"
+            text=(f"<span style='font-family:{t['title_font']};font-size:21px'>"
                   f"{title}</span>"
                   + (f"<br><span style='font-size:12.5px;color:{t['muted']}'>"
                      f"{subtitle}</span>" if subtitle else "")),
@@ -363,7 +319,7 @@ def _layout(fig, t, title, subtitle=None, height=620):
         margin=dict(l=64, r=34, t=96 if subtitle else 74, b=58),
         height=height,
         hoverlabel=dict(bgcolor=t["bg"], bordercolor=t["line"],
-                        font=dict(family=_BODY_FONT, size=12, color=t["ink"]),
+                        font=dict(family=t["body_font"], size=12, color=t["ink"]),
                         # Force left alignment. Plotly otherwise right-aligns the
                         # text for points on the right of the plot (and centres
                         # near the middle), which shifts every line independently
@@ -2013,7 +1969,7 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
             # — so the anchor's ticker reads as the label, not another red mark.
             text=[f"<b>{_tagged(p, [x, y])}</b>" for p, _ in anchor],
             textposition="top center",
-            textfont=dict(color=t["ink"], size=12, family=_BODY_FONT),
+            textfont=dict(color=t["ink"], size=12, family=t["body_font"]),
             marker=amarker,
             hovertext=[_hover(payload, p, [x, y, size, color], grouping,
                               view=view, changes=changes) for p, _ in anchor],
@@ -2031,7 +1987,7 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
                 x=[_xy(p)[0] for p in named], y=[_xy(p)[1] for p in named],
                 mode="text", text=[_tagged(p, [x, y]) for p in named],
                 textposition="top center",
-                textfont=dict(color=t["muted"], size=11, family=_BODY_FONT),
+                textfont=dict(color=t["muted"], size=11, family=t["body_font"]),
                 hoverinfo="skip", showlegend=False,
             ))
 
@@ -2048,7 +2004,7 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
                 x=[_xy(p)[0] for p in points_out], y=[_xy(p)[1] for p in points_out],
                 mode="text", text=[_tagged(p, [x, y]) for p in points_out],
                 textposition="top center",
-                textfont=dict(color=t["muted"], size=9.5, family=_BODY_FONT),
+                textfont=dict(color=t["muted"], size=9.5, family=t["body_font"]),
                 hoverinfo="skip", showlegend=False,
             ))
 
@@ -2202,7 +2158,7 @@ def treemap(payload, size="market_cap", color=None, grouping=DEFAULT_GROUPING,
                  if color else "")
               for p in rows],
         textinfo="label+text",
-        textfont=dict(family=_BODY_FONT, size=12),
+        textfont=dict(family=t["body_font"], size=12),
         hovertemplate=[_hover(payload, p, [size, color], grouping, view, changes)
                        for p in rows],
     ))
@@ -2713,7 +2669,7 @@ def donut(payload, mode="market_cap", grouping=DEFAULT_GROUPING, theme="light",
         labels=labels, values=values, hole=0.58,
         marker=dict(colors=colors, line=dict(color=t["bg"], width=1.6)),
         textinfo={"none": "none", "share": "percent"}.get(slice_text, "label+percent"),
-        textfont=dict(family=_BODY_FONT, size=11.5),
+        textfont=dict(family=t["body_font"], size=11.5),
         hovertemplate="<b>%{label}</b><br>%{value:,.0f} (%{percent})"
                       "<extra></extra>",
         sort=True, direction="clockwise",
@@ -2860,7 +2816,7 @@ def shift_scatter(payload, metric="valuation_spread", grouping=DEFAULT_GROUPING,
             mode="markers+text" if is_anchor else "markers",
             text=[row.get("ticker")] if is_anchor else None,
             textposition="top center",
-            textfont=dict(color=t["anchor"], size=12, family=_BODY_FONT),
+            textfont=dict(color=t["anchor"], size=12, family=t["body_font"]),
             marker=dict(
                 size=17 if is_anchor else 11,
                 color=t["anchor"] if is_anchor else t["accent"],
@@ -2986,7 +2942,7 @@ def grade_card(payload, ticker=None, metrics=None, grouping=DEFAULT_GROUPING,
         marker=dict(color=colors, line=dict(width=0)),
         text=[f"  {g}" for g in grades],
         textposition="outside",
-        textfont=dict(size=15, family=_TITLE_FONT, color=t["ink"]),
+        textfont=dict(size=15, family=t["title_font"], color=t["ink"]),
         hovertemplate=hovers,
     ))
     _layout(fig, t, title or f"{ticker} factor grades",
@@ -3031,7 +2987,7 @@ def _empty(message, t, title=None):
     fig.add_annotation(text=message, showarrow=False, xref="paper",
                        yref="paper", x=0.5, y=0.5,
                        font=dict(size=13.5, color=t["muted"],
-                                 family=_BODY_FONT))
+                                 family=t["body_font"]))
     _layout(fig, t, title or "Nothing to plot", height=320)
     fig.update_xaxes(visible=False)
     fig.update_yaxes(visible=False)
@@ -3165,7 +3121,7 @@ def stamp(fig, payload, kind, params, **request):
         "tier": layers[-1] if layers else "bronze",
         "peer_group": group if group in ("industry", "sector") else "industry",
         "kind": kind,
-        "params": {k: v for k, v in params.items() if _jsonable(v)},
+        "params": _recipe_params(params),
     }
     if payload.get("only"):
         recipe["only"] = list(payload["only"]["tickers"])
@@ -3185,14 +3141,16 @@ def stamp(fig, payload, kind, params, **request):
 
 def _recipe_params(params):
     """A chart's arguments as recipe data: a Filter (as ``filter`` or
-    ``highlight``) becomes its data form; anything else that is not plain JSON
-    is left out. A filter built from a custom test cannot be written as data, so
+    ``highlight``) becomes its data form, a Theme its name; anything else that is
+    not plain JSON is left out. A filter built from a custom test cannot be written as data, so
     the recipe names it instead and EarningSpy Studio refuses it with that
     reason; glass still draws it."""
     out = {}
     for key, value in params.items():
         if isinstance(value, Filter):
             value = value.to_dict() if value.travels else {"custom": value.description}
+        elif isinstance(value, _themes.Theme):
+            value = value.name
         if _jsonable(value):
             out[key] = value
     return out

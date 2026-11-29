@@ -40,6 +40,7 @@ from earningspy_glass.errors import (
 from earningspy_glass.filters import Filter
 from earningspy_glass.rows import fetch_rows, fetch_schema
 from earningspy_glass.samples import sample
+from earningspy_glass.themes import DARK, LIGHT, Theme
 from earningspy_glass.timeline_api import fetch_timeline
 from earningspy_glass.timeline_charts import bars as timeline_bars
 from earningspy_glass.timeline_charts import compare as timeline_compare
@@ -60,6 +61,9 @@ __all__ = [
     "Calendar",
     "Timeline",
     "Filter",
+    "Theme",
+    "LIGHT",
+    "DARK",
     "sample",
     "catalog",
     "fields",

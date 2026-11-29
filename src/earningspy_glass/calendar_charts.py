@@ -40,7 +40,6 @@ from earningspy_glass.filters import (
 from earningspy_glass.graph_client import (
     ChartError,
     PrintedList,
-    _BODY_FONT,
     column_rows,
     _color_range,
     _compact,
@@ -1177,12 +1176,12 @@ def treemap(payload, size="MARKET_CAP", color="ep_quant", filter=None,
         # Weak to strong from terracotta through grey to teal, so a low tile never
         # reads as a pale green; the grey sits at zero when the range crosses it,
         # else at its middle.
-        hues = _DONUT_HUES.get(theme, _DONUT_HUES["light"])
+        hues = t["donut"]
         low, high = hues[6], hues[0]
         if (_meta(payload, color) or {}).get("higher_is_better") is False:
             low, high = high, low
         mid = -cmin / (cmax - cmin) if cmin < 0 < cmax else 0.5
-        scale = [[0.0, low], [mid, _TREEMAP_MID.get(theme, _TREEMAP_MID["light"])], [1.0, high]]
+        scale = [[0.0, low], [mid, t["treemap_mid"]], [1.0, high]]
 
     fig = go.Figure(go.Treemap(
         labels=[r.get("TICKER") for r in rows],
@@ -1204,7 +1203,7 @@ def treemap(payload, size="MARKET_CAP", color="ep_quant", filter=None,
         text=[format_value(_value(r, color), _fmt(payload, color)) if color else ""
               for r in rows],
         textinfo="label+text",
-        textfont=dict(family=_BODY_FONT, size=12),
+        textfont=dict(family=t["body_font"], size=12),
         hovertemplate=[_hover(payload, r, [size, color]) for r in rows],
     ))
     if not color:
@@ -1227,7 +1226,7 @@ def treemap(payload, size="MARKET_CAP", color="ep_quant", filter=None,
 # --- radar ------------------------------------------------------------------
 
 _RADAR_SERIES = 4    # shapes on one radar; more overlap into noise
-_RADAR_HUES = (0, 6, 1, 3)   # indices into _DONUT_HUES, one per shape
+_RADAR_HUES = (0, 6, 1, 3)   # indices into the theme's donut palette, one per shape
 
 
 def radar(payload, tickers=None, metrics=None, filter=None, by="MARKET_CAP", top=3,
@@ -1313,7 +1312,7 @@ def radar(payload, tickers=None, metrics=None, filter=None, by="MARKET_CAP", top
     labels = [_short(payload, m) for m in metrics]
     fig = go.Figure()
     # Teal, terracotta, blue, sand: the hues furthest apart, since the shapes overlap.
-    hues = _DONUT_HUES.get(theme, _DONUT_HUES["light"])
+    hues = t["donut"]
     palette = [hues[i] for i in _RADAR_HUES]
 
     # One clean polygon per shape: straight edges (a radar's segments must be
@@ -1362,12 +1361,9 @@ def radar(payload, tickers=None, metrics=None, filter=None, by="MARKET_CAP", top
 # Seven muted hues for a donut's slices, ordered so neighbouring slices stay
 # apart for colour-blind readers too; "other" is neutral grey.
 # The neutral middle of the treemap's terracotta-to-teal ramp.
-_TREEMAP_MID = {"light": "#e4e1da", "dark": "#6a6d74"}
-_DONUT_HUES = {"light": ['#0f5753', '#7c9cc0', '#5f6b2e', '#d9bf8c', '#2f8f83', '#5b3f66', '#b4643c'], "dark": ['#6fcabd', '#4f6f96', '#c9c47a', '#8a6f45', '#3a9e92', '#b99cc4', '#d9865a']}
-
-
-def _donut_hues(theme, n):
-    hues = _DONUT_HUES.get(theme, _DONUT_HUES["light"])
+def _donut_hues(t, n):
+    """``n`` part-to-whole colours from the theme's donut palette, in its order."""
+    hues = t["donut"]
     return [hues[i % len(hues)] for i in range(n)]
 
 
@@ -1421,7 +1417,7 @@ def donut(payload, mode="sector", filter=None, size=None, theme="light", title=N
                     else f"share of {weight} by {mode.lower()}")
         # A category donut reads best in the categorical palette — one distinct
         # hue per slice, from the same family the multi-series charts use.
-        colors = _donut_hues(theme, len(head)) + ([t["muted"]] if tail else [])    # "other" stays neutral
+        colors = _donut_hues(t, len(head)) + ([t["muted"]] if tail else [])    # "other" stays neutral
         if weight is None:
             centre_big, centre_small, unit = str(len(rows)), "companies", "companies"
         else:
@@ -1445,7 +1441,7 @@ def donut(payload, mode="sector", filter=None, size=None, theme="light", title=N
         subtitle = f"share of window {size}"
         # A magnitude reads best on the sequential ramp, deepening with rank so
         # the biggest name is the darkest wedge — a size cue in the colour itself.
-        colors = _donut_hues(theme, len(head)) + ([t["muted"]] if tail else [])
+        colors = _donut_hues(t, len(head)) + ([t["muted"]] if tail else [])
         total = sum(values)
         centre_big = _compact(total)
         centre_small = "total"
@@ -1474,13 +1470,13 @@ def donut(payload, mode="sector", filter=None, size=None, theme="light", title=N
         # a long category never has to fit on a thin slice.
         textinfo="percent", texttemplate="%{percent}",
         textposition="inside", insidetextorientation="horizontal",
-        textfont=dict(family=_BODY_FONT, size=11.5, color=t["bg"]),
+        textfont=dict(family=t["body_font"], size=11.5, color=t["bg"]),
         hovertemplate=hovertemplate, opacity=0.95,
     ))
 
     # The centre number — the signature of a good donut, and the first thing read.
     fig.add_annotation(
-        text=(f"<span style='font-family:{_BODY_FONT};font-size:26px;"
+        text=(f"<span style='font-family:{t['body_font']};font-size:26px;"
               f"color:{t['ink']}'>{centre_big}</span><br>"
               f"<span style='font-size:11px;color:{t['muted']}'>{centre_small}</span>"),
         showarrow=False, x=0.5, y=0.5, xref="paper", yref="paper",
@@ -1574,7 +1570,7 @@ def bar_signed(payload, metric="ep_quant", top=5, filter=None, highlight=None, g
     highlight_label = member[1] if member else None
 
     values = [_value(r, change) for r in rows]
-    gain, loss = _DONUT_HUES.get(theme, _DONUT_HUES["light"])[0], _DONUT_HUES.get(theme, _DONUT_HUES["light"])[6]
+    gain, loss = t["donut"][0], t["donut"][6]
 
     # Teal for a gain, terracotta for a fall (the other way round where less is
     # better: volatility, VaR); with a highlight, the rest grey.
