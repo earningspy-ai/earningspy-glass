@@ -32,8 +32,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8.0", "pytest-cov>=5"]
+test = ["pytest>=8.0", "pytest-cov>=5", "marimo>=0.25"]
 sample = ["numpy>=1.26"]         # tools/make_sample.py only
+marimo = ["marimo>=0.25"]        # earningspy_glass.ui: chart components for marimo notebooks
 
 [project.urls]
 Homepage = "https://earningspy.ai"
