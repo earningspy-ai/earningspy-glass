@@ -90,3 +90,13 @@ def test_a_theme_is_checked_when_it_is_made(change, words):
 def test_an_unknown_theme_name_says_what_to_use():
     with pytest.raises(ChartError, match="choose one of light, dark, or pass a Theme of your own"):
         sample().plot("scatter", x="pe", y="roic", theme="neon")
+
+
+@pytest.mark.parametrize("make", [
+    lambda th: sample().plot("donut", mode="market_cap", theme=th),
+    lambda th: sample().plot("treemap", size="market_cap", theme=th),
+], ids=["peers donut", "peers treemap"])
+def test_charts_that_colour_by_part_take_the_themes_colours(make):
+    """Parts a chart doesn't colour itself come from the theme, not from plotly's own palette."""
+    assert list(make(MINE).layout.colorway) == list(MINE.donut)
+    assert list(make("light").layout.colorway) == list(LIGHT.donut)

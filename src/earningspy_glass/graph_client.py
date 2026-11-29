@@ -303,6 +303,9 @@ def _layout(fig, t, title, subtitle=None, height=620):
         template=None,
         paper_bgcolor=t["bg"], plot_bgcolor=t["panel"],
         barcornerradius=t["bar_corner_radius"],
+        # Any colour a chart doesn't set (a treemap's or a donut's parts) comes from the theme,
+        # never from plotly's own palette.
+        colorway=t["donut"],
         font=dict(family=t["body_font"], color=t["ink"], size=13),
         title=dict(
             text=(f"<span style='font-family:{t['title_font']};font-size:21px'>"
