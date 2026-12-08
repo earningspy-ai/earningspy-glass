@@ -11,35 +11,39 @@ from pathlib import Path
 
 from earningspy_glass.errors import RequestError
 
-KINDS = ("peers", "calendar", "timeline")
-_FILE = Path(__file__).with_name("sample.json")
+KINDS = ("peers", "calendar", "timeline", "signals", "sheet")
+_FILE = "sample.json"
+# The gold signals and the trade sheet carry invented scores and outcomes, so they ship in a
+# file of their own: sample.json carries none.
+_SIGNALS_FILE = "sample_signals.json"
 
 
-@lru_cache(maxsize=1)
-def _data():
-    return json.loads(_FILE.read_text(encoding="utf-8"))
+@lru_cache(maxsize=2)
+def _data(file=_FILE):
+    return json.loads(Path(__file__).with_name(file).read_text(encoding="utf-8"))
 
 
-def _payload(name):
-    payload = copy.deepcopy(_data()[name])
-    payload["sample"] = {"as_of": _data()["as_of"]}
+def _payload(name, file=_FILE):
+    payload = copy.deepcopy(_data(file)[name])
+    payload["sample"] = {"as_of": _data(file)["as_of"]}
     return payload
 
 
 def sample(kind="peers"):
-    """A ready-made comparison, calendar or history to try the charts on. No key needed.
+    """A ready-made comparison, calendar, history, signals or sheet to try the charts on. No key needed.
 
     The companies and figures are invented, and every chart says so in its title.
 
     Parameters
     ----------
-    kind : {"peers", "calendar", "timeline"}
-        One company against its industry, one week of reports, or one
-        company across its quarters.
+    kind : {"peers", "calendar", "timeline", "signals", "sheet"}
+        One company against its industry, one week of reports, one
+        company across its quarters, the gold signals of half a year of
+        weeks (two still to report), or the picks among them.
 
     Returns
     -------
-    Peers, Calendar or Timeline
+    Peers, Calendar, Timeline, Signals or Sheet
         What :class:`EarningSpy` would return, so everything you try here works the
         same on live data.
 
@@ -49,8 +53,10 @@ def sample(kind="peers"):
     >>> sample().plot("scatter", x="pe", y="roic").show()
     >>> sample("calendar").plot("bar_pctile", metric="roic_quant").show()
     >>> sample("timeline").bars("EPS").show()
+    >>> sample("signals").plot("scatter").show()
+    >>> sample("sheet").plot("picks").show()
     """
-    from earningspy_glass.client import Calendar, Peers, Timeline
+    from earningspy_glass.client import Calendar, Peers, Sheet, Signals, Timeline
 
     if kind not in KINDS:
         raise RequestError(f"there is a sample of {', '.join(KINDS)}; got {kind!r}")
@@ -58,6 +64,10 @@ def sample(kind="peers"):
         return Peers(_payload("peers"))
     if kind == "calendar":
         return Calendar(_payload("calendar"))
+    if kind == "signals":
+        return Signals(_payload("signals", _SIGNALS_FILE))
+    if kind == "sheet":
+        return Sheet(_payload("sheet", _SIGNALS_FILE))
     return Timeline(_payload("timeline_pre"), _fetch_other=lambda: _payload("timeline_post"))
 
 
