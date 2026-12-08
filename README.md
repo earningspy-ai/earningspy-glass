@@ -119,6 +119,56 @@ es.peers("AMBA", frame="delta", tier="gold")
 Ask for a tier your key does not carry and you get a clear message saying so —
 nothing silently gives you less. Get a key at [earningspy.ai](https://earningspy.ai).
 
+## The trade sheet and the gold signals
+
+Two gold views of the house's weekly read around earnings. Each needs a gold key that
+also carries its own access; ask EarningSpy for it.
+
+- **The trade sheet**, `es.sheet()`: the house's picks, and what happened after each.
+- **The gold signals**, `es.signals()`: every name the picks were made from, week by week.
+  For each name and report, what was read before the report, where the name stood in its
+  earnings week, the market around it, the house's action and, once reported, what happened
+  after.
+
+```python
+signals = es.signals(quarter="2026Q3")        # every page of the quarter, in one call
+signals.describe()                            # the columns, by what they are for
+signals.warnings()                            # when it was published, and what has no outcome yet
+signals.plot("scatter", x="GOLD_CONVICTION", y="CAR_30_CAL").show()
+signals.plot("outcome_by_action", outcome="CAR_60_CAL").show()
+es.signals(phase="upcoming").plot("week_board").show()
+es.sheet().plot("picks").show()
+```
+
+| Kind | What it answers |
+|---|---|
+| `scatter` | Did what happened after the report follow what was read before it? |
+| `outcome_by_action` | How did the outcome spread out for the names the house bought, sold or left alone? |
+| `week_board` | Where does each upcoming name stand in its week, on each side, and which did the house pick? |
+| `picks` | How has each pick done, and which are still to report? |
+
+What the columns are for:
+
+- **Read before the report** (`x`): `GOLD_CONVICTION`, `GOLD_IS_ABNORMAL_PROB`, `SILVER_PCTL`,
+  `QUALITY_SCORE`, and `QUALITY_SCORE_V1` beside the current one.
+- **What happened after** (`y`): the abnormal returns (`CAR_*`), the returns (`1+*_RET`) and
+  the S&P 500 over the same days (`SPX_*`), at 3, 30 and 60 days.
+- **Where the name stood in its week**: `BUY_WEEK_RANK` and `SELL_WEEK_RANK`, each out of the
+  names ranked that week (`_N`), and `WEEK_POOL_N`.
+- **The market around it**: `MARKET_CAP`, `AVG_VOLUME`, `PREV_CLOSE`, `OPTIONABLE`, `VIX_PRE_2W`.
+- **The picks**: `HOUSE_ACTION` (`BUY`, `SELL` or `NO_TRADE`), `HOUSE_HARD_GATE`, and the
+  sheet's own `SHEET_ACTION` and `SHEET_RULE`.
+- **Where the reads come from**: `PHASE` (reported or upcoming), `SCORE_SOURCE` and
+  `SCORE_GENERATION`. Read different generations apart: a chart that mixes them says so.
+
+Every chart takes the same controls, and they only show or hide the rows served: `phase`,
+`action`, `generation`, `source`, `quarter`, `week`, `filter` (sector, S&P 500),
+`highlight` and `ranges` (on market cap, volume, price and the VIX). A name with no
+outcome is never drawn at zero: the chart counts it and says why, *not reported yet* or
+*horizon not closed*. In marimo, `Chart("board", "This week", signals, "week_board")` gives
+the same controls in a card. `sample("signals")` and `sample("sheet")` draw from invented
+names.
+
 ## Everything the API serves
 
 The charts read three views: `es.peers(...)` (a company against its group),
