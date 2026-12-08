@@ -18,14 +18,16 @@ Change how a chart kind is controlled here and every chart of that kind changes,
 notebook. Importing ``earningspy_glass`` never imports this module or marimo.
 """
 
+import inspect
 from dataclasses import dataclass, field
 
 import marimo as mo
 
+from earningspy_glass import signals_charts as _signals
 from earningspy_glass.calendar_charts import calendar_metrics
-from earningspy_glass.client import Calendar, Peers, Timeline
+from earningspy_glass.client import Calendar, Peers, Sheet, Signals, Timeline
 from earningspy_glass.errors import ChartError, EarningSpyError
-from earningspy_glass.filters import Filter
+from earningspy_glass.filters import Filter, earnings_week
 from earningspy_glass.graph_client import available_metrics
 
 # The controls each chart kind offers, by what it draws from. A control named here is built from
@@ -56,11 +58,31 @@ TIMELINE_CONTROLS = {
     "compare": ("measure", "last"),
     "radar": ("metrics", "quarters"),
 }
+# The range controls hide the rows outside them; a slider left at its full extent hides nothing.
+_RANGE_CONTROLS = {"market_cap": "MARKET_CAP", "avg_volume": "AVG_VOLUME", "prev_close": "PREV_CLOSE",
+                   "vix_pre_2w": "VIX_PRE_2W"}
+_ROWS = ("sector", "sp500", "quarter", "week", "highlight", *_RANGE_CONTROLS)
+SIGNALS_CONTROLS = {
+    "scatter": ("x", "y", "color", "phase", "action", "generation", "source", *_ROWS),
+    "outcome_by_action": ("outcome", "by", "phase", "action", "generation", "source", *_ROWS),
+    "week_board": ("week", "action", "generation", "source", "sector", "sp500", "highlight", *_RANGE_CONTROLS),
+    "picks": ("outcome", "phase", "action", *_ROWS),
+}
+SHEET_CONTROLS = {
+    "picks": ("outcome", "phase", "action", *_ROWS),
+    "scatter": ("x", "y", "color", "phase", "action", *_ROWS),
+    "outcome_by_action": ("outcome", "by", "phase", "action", *_ROWS),
+}
+# A choice whose empty value means "all": the chart's argument is then left out.
+_CHOICES = ("phase", "action", "generation", "source", "quarter", "week", "highlight")
 _DONUT_MODES = {Peers: ["market_cap", "profitability"], Calendar: ["sector", "industry", "MARKET_CAP"]}
 _LABELS = {"x": "X", "y": "Y", "metric": "Measure", "metrics": "Measures", "measure": "Measure",
            "measures": "Measures", "tickers": "Companies", "top": "How many", "mode": "Split by",
            "color": "Colour", "highlight": "Highlight", "sector": "Sector", "sp500": "S&P 500 only",
-           "last": "Quarters", "quarters": "Quarters"}
+           "last": "Quarters", "quarters": "Quarters", "outcome": "Outcome", "by": "Split by", "phase": "Phase",
+           "action": "Action", "generation": "Generation", "source": "Source", "quarter": "Quarter", "week": "Week",
+           "market_cap": "Market cap", "avg_volume": "Avg volume", "prev_close": "Previous close",
+           "vix_pre_2w": "VIX 2w before"}
 _ALL_SECTORS = "All sectors"
 
 
@@ -71,8 +93,8 @@ class Chart:
     Args:
         key: a name for the card, unique in the dashboard.
         title: the card's title.
-        source: the fetched ``Peers``, ``Calendar`` or ``Timeline``; None when it could not be
-            fetched, with ``notice`` saying why.
+        source: the fetched ``Peers``, ``Calendar``, ``Timeline``, ``Signals`` or ``Sheet``; None when it
+            could not be fetched, with ``notice`` saying why.
         kind: the chart kind (``"scatter"``, ``"bars"``, ...).
         params: the chart's arguments, as for ``plot()`` or the timeline's own method.
         note: a line under the chart.
@@ -117,13 +139,14 @@ def draw(make):
 # --- what the payload offers --------------------------------------------------------------------
 
 def _family(source):
-    return next((cls for cls in (Peers, Calendar, Timeline) if isinstance(source, cls)), None)
+    return next((cls for cls in (Peers, Calendar, Timeline, Signals, Sheet) if isinstance(source, cls)), None)
 
 
 def _control_names(chart):
     if chart.controls is not None:
         return tuple(chart.controls)
-    table = {Peers: PEERS_CONTROLS, Calendar: CALENDAR_CONTROLS, Timeline: TIMELINE_CONTROLS}
+    table = {Peers: PEERS_CONTROLS, Calendar: CALENDAR_CONTROLS, Timeline: TIMELINE_CONTROLS,
+             Signals: SIGNALS_CONTROLS, Sheet: SHEET_CONTROLS}
     return table.get(_family(chart.source), {}).get(chart.kind, ())
 
 
@@ -165,11 +188,80 @@ def _pick(options, wanted):
     return next((label for label, key in options.items() if str(key).lower() == str(wanted).lower()), None)
 
 
+def _served_values(payload, column):
+    """The values of a column the rows carry, in their order of first appearance."""
+    return list(dict.fromkeys(r.get(column) for r in payload.get("data") or [] if r.get(column) is not None))
+
+
+def _extent(payload, column):
+    """The served values of a column, smallest first: the stops of its range slider."""
+    return sorted({r[column] for r in payload.get("data") or []
+                   if isinstance(r.get(column), (int, float)) and not isinstance(r.get(column), bool)})
+
+
+def _ends(stops):
+    return [stops[0], stops[-1]] if stops else []
+
+
+def _choice(options, current, label):
+    """A dropdown whose first option means "all"; a value the card asks for is kept even if absent."""
+    if current and current not in options.values():
+        options[str(current)] = current
+    return mo.ui.dropdown(options, value=_pick(options, current) or next(iter(options)), label=label)
+
+
+def _signals_control(chart, name):
+    """A Signals or Sheet control, built from the rows in hand. None for a control the families share."""
+    payload, params, label = chart.source.payload, chart.params, _LABELS.get(name, name)
+    have = _signals.served(payload)
+    columns = {"x": list(_signals.PREDICTIONS), "y": _signals.OUTCOMES, "outcome": _signals.OUTCOMES,
+               "color": _signals.COLOURS, "by": _signals.COLOURS}
+    if name in columns:
+        options = {_signals.label(c): c for c in columns[name] if c in have}
+        builder = inspect.signature(_signals.plot_function(chart.kind)).parameters.get(name)
+        default = params.get(name) or (builder.default if builder is not None else None) \
+            or (_signals.action_column(payload) if name in ("color", "by") else None)
+        return mo.ui.dropdown(options, value=_pick(options, default) or next(iter(options), None), label=label,
+                              searchable=True)
+    if name == "phase":
+        return _choice({"Both": "", "History": "history", "Upcoming": "upcoming"}, params.get(name), label)
+    if name == "action":
+        values = _served_values(payload, _signals.action_column(payload))
+        return _choice({"All": "", **{a.replace("_", " "): a for a in _signals.ACTIONS if a in values}},
+                       params.get(name), label)
+    if name in ("generation", "source"):
+        values = sorted(_served_values(payload, "SCORE_GENERATION" if name == "generation" else "SCORE_SOURCE"), key=str)
+        return _choice({"All": "", **{str(v): v for v in values}}, params.get(name), label)
+    if name == "quarter":
+        quarters = sorted({q for q in map(_signals.quarter_of, payload.get("data") or []) if q}, reverse=True)
+        return _choice({"All quarters": "", **{q: q for q in quarters}}, params.get(name), label)
+    if name == "week":
+        mondays = sorted({str(m) for m in (earnings_week(r.get("EARNINGS_DATE")) for r in payload.get("data") or [])
+                          if m}, reverse=True)
+        first = "Upcoming" if chart.kind == "week_board" else "All weeks"
+        return _choice({first: "", **{f"Week of {m}": m for m in mondays}}, params.get(name), label)
+    if name == "highlight":
+        tickers = sorted({str(r["TICKER"]) for r in payload.get("data") or [] if r.get("TICKER")})
+        current = params.get(name)
+        return _choice({"Nobody": "", **{t: t for t in tickers}},
+                       current[0] if isinstance(current, list) and current else current, label)
+    if name in _RANGE_CONTROLS:
+        stops = _extent(payload, _RANGE_CONTROLS[name])
+        if len(stops) < 2:
+            return mo.ui.range_slider(0, 1, value=[0, 1], label=f"{label} (not served)", disabled=True)
+        return mo.ui.range_slider(steps=stops, value=_ends(stops), label=label, show_value=True)
+    return None
+
+
 # --- controls -----------------------------------------------------------------------------------
 
 def _control(chart, name):
     source, params = chart.source, chart.params
     label = _LABELS.get(name, name)
+    if _family(source) in (Signals, Sheet):
+        widget = _signals_control(chart, name)
+        if widget is not None:
+            return widget
     if name in ("x", "y", "metric", "measure", "color"):
         options = _measures(source)
         return mo.ui.dropdown(options, value=_pick(options, params.get(name)) or next(iter(options), None),
@@ -233,18 +325,25 @@ def controls_for(charts: list):
 def _arguments(chart, values):
     """The Glass call's arguments: the card's, then what the reader picked."""
     args = dict(chart.params)
-    for name in _control_names(chart):
+    names = _control_names(chart)
+    for name in names:
         value = values.get(name)
         if name in ("metrics", "measures", "tickers"):
             if value:
                 args[name] = list(value)
-        elif name == "highlight":
+        elif name in _CHOICES:
             if value:
-                args["highlight"] = value
+                args[name] = value
             else:
-                args.pop("highlight", None)
-        elif name not in ("sector", "sp500") and value is not None:
+                args.pop(name, None)
+        elif name not in ("sector", "sp500", *_RANGE_CONTROLS) and value is not None:
             args[name] = value
+    # A slider at its full extent, or one for a column the rows do not serve, hides nothing.
+    ranges = {column: tuple(values[name]) for name, column in _RANGE_CONTROLS.items()
+              if name in names and values.get(name) and len(_extent(chart.source.payload, column)) > 1
+              and list(values[name]) != _ends(_extent(chart.source.payload, column))}
+    if ranges:
+        args["ranges"] = {**(args.get("ranges") or {}), **ranges}
     scope = chart.scope
     if values.get("sector") not in (None, _ALL_SECTORS):
         scope = Filter.sector(values["sector"]) if scope is None else scope & Filter.sector(values["sector"])
@@ -280,7 +379,8 @@ def _label(payload, key):
 
 def _columns(args):
     """The measures a chart uses, for its table."""
-    keys = [args[n] for n in ("x", "y", "metric", "measure", "color", "size") if isinstance(args.get(n), str)]
+    keys = [args[n] for n in ("x", "y", "metric", "measure", "outcome", "color", "by", "size")
+            if isinstance(args.get(n), str)]
     for name in ("metrics", "measures"):
         value = args.get(name)
         keys += [value] if isinstance(value, str) else list(value or [])
@@ -307,6 +407,14 @@ def table(chart: Chart, values: dict, downloads: bool = False):
                 row[name] = _round((point.get("values") or {}).get(key))
                 row[f"{name} · industry percentile"] = _round(standing.get(key))
             rows.append(row)
+    elif family in (Signals, Sheet):
+        keys = keys or ["GOLD_CONVICTION", "CAR_30_CAL"]
+        have = _signals.served(payload)
+        about = [c for c in (_signals.action_column(payload), "SCORE_GENERATION", "SCORE_SOURCE") if c in have]
+        rows = [{"Ticker": r.get("TICKER"), "Company": r.get("COMPANY"), "Report": str(r.get("EARNINGS_DATE") or "")[:10],
+                 **{_signals.label(k): _round(_signals.cell(payload, r, k)) for k in dict.fromkeys([*keys, *about])
+                    if k in have}}
+                for r in _signals.shown_rows(payload, chart.kind, **args)]
     elif family is Calendar:
         data = payload.get("data") or []
         if args.get("filter") is not None:
