@@ -24,7 +24,7 @@ from earningspy_glass.calendar_charts import calendar_metrics
 from earningspy_glass.calendar_charts import describe as describe_calendar
 from earningspy_glass.calendar_charts import plot as plot_calendar
 from earningspy_glass.catalog import catalog, fields
-from earningspy_glass.client import Calendar, EarningSpy, Peers, Timeline
+from earningspy_glass.client import Calendar, EarningSpy, Peers, Sheet, Signals, Timeline
 from earningspy_glass.errors import (
     AuthError,
     ChartError,
@@ -40,6 +40,7 @@ from earningspy_glass.errors import (
 from earningspy_glass.filters import Filter
 from earningspy_glass.rows import fetch_rows, fetch_schema
 from earningspy_glass.samples import sample
+from earningspy_glass.signals_api import fetch_sheet, fetch_signals
 from earningspy_glass.themes import DARK, LIGHT, Theme
 from earningspy_glass.timeline_api import fetch_timeline
 from earningspy_glass.timeline_charts import bars as timeline_bars
@@ -60,6 +61,8 @@ __all__ = [
     "Peers",
     "Calendar",
     "Timeline",
+    "Signals",
+    "Sheet",
     "Filter",
     "Theme",
     "LIGHT",
@@ -70,6 +73,8 @@ __all__ = [
     "fetch_peer_analysis",
     "fetch_calendar",
     "fetch_timeline",
+    "fetch_signals",
+    "fetch_sheet",
     "fetch_rows",
     "fetch_schema",
     "timeline_bars",

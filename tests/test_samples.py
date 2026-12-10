@@ -90,3 +90,39 @@ def test_the_default_calendar_radar_reads_percentiles_only():
     for trace in sample("calendar").plot("radar").data:
         assert len(set(trace.theta)) >= 5
         assert all(v == 0 or v >= 1 for v in trace.r)
+
+
+SIGNALS = ("scatter", "outcome_by_action", "week_board", "picks")
+
+
+@pytest.mark.parametrize("kind", SIGNALS)
+def test_signals_charts(kind):
+    _labelled(sample("signals").plot(kind))
+
+
+def test_sheet_chart():
+    _labelled(sample("sheet").plot("picks"))
+
+
+def test_the_signals_ship_apart_and_invented():
+    data = samples._data(samples._SIGNALS_FILE)
+    rows = data["signals"]["data"] + data["sheet"]["data"]
+    assert data["fictional"] and all(r["TICKER"].startswith("ZZ") for r in rows)
+    assert "signals" not in samples._data() and "sheet" not in samples._data()
+
+
+def test_the_signals_sample_covers_what_the_charts_must_show():
+    rows = samples._data(samples._SIGNALS_FILE)["signals"]["data"]
+    assert {r["SCORE_GENERATION"] for r in rows} == {"V1", "V3"}
+    assert {r["SCORE_SOURCE"] for r in rows} == {"oos", "snapshot", "live"}
+    assert {r["HOUSE_ACTION"] for r in rows} == {"BUY", "SELL", "NO_TRADE"}
+    upcoming = [r for r in rows if r["PHASE"] == "upcoming"]
+    assert upcoming and all(r["CAR_3"] is None and r["CAR_30_CAL"] is None for r in upcoming)
+    assert min(r["WEEK_POOL_N"] for r in rows) <= 3                       # a thin week
+    assert any(r["HOUSE_HARD_GATE"] is False and r["BUY_WEEK_RANK"] == 1 for r in rows)
+
+
+def test_no_rule_ships_in_the_signals_sample():
+    data = samples._data(samples._SIGNALS_FILE)
+    assert data["signals"]["rules"] == {"rules": [{"id": "sample", "note": "invented for the sample: no rule ships"}]}
+    assert data["sheet"]["selection"] == {"note": "invented for the sample: no rule ships"}

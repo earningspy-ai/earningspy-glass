@@ -26,6 +26,8 @@ from earningspy_glass.graph_client import (
 )
 from earningspy_glass.rows import fetch_rows, fetch_schema
 from earningspy_glass.samples import mark
+from earningspy_glass import signals_charts as _signals
+from earningspy_glass.signals_api import fetch_sheet, fetch_signals
 from earningspy_glass.timeline_api import fetch_timeline
 from earningspy_glass.timeline_charts import bars as _timeline_bars
 from earningspy_glass.timeline_charts import compare as _timeline_compare
@@ -335,6 +337,78 @@ class Timeline:
                 f"{len(p.get('data') or [])} quarters>")
 
 
+class _Rows:
+    """What the signals and the trade sheet share: describe, warnings, plot."""
+
+    def __init__(self, payload):
+        #: The rows exactly as the API served them, with its ``published_at`` beside them.
+        self.payload = payload
+
+    def describe(self):
+        """Print what these rows offer and return their columns as ``(column, label, role)``.
+
+        The rows, pages and publication time, the phases, score generations and sources held,
+        the chart kinds and the columns each takes, and the service's own rules as served.
+        See :func:`earningspy_glass.signals_charts.describe`.
+        """
+        return _signals.describe(self.payload)
+
+    def warnings(self):
+        """Print what the payload says to know before reading a chart, and return it.
+
+        When it was published, how many rows and pages, the rows with no outcome and why
+        (not reported yet, or the horizon not closed), and whether the score generations
+        are mixed. Returns them as a list of ``{"code", "detail"}``.
+        """
+        found = _signals.notes(self.payload)
+        print("\n".join(["notes:"] + [f"  [{n['code']}] {n['detail']}" for n in found]))
+        return found
+
+    def plot(self, kind, **kwargs):
+        """Draw one chart: ``"scatter"``, ``"outcome_by_action"``, ``"week_board"`` or ``"picks"``.
+
+        Every chart takes the same row controls (``phase``, ``action``, ``generation``,
+        ``source``, ``quarter``, ``filter``, ``ranges``, ``highlight``); they only show or hide
+        the rows served. See :func:`earningspy_glass.signals_charts.plot`.
+        """
+        return mark(_signals.plot(self.payload, kind, **kwargs), self.payload)
+
+    def __repr__(self):
+        p = self.payload
+        asked = " · ".join(str(v) for v in (p.get("request") or {}).values())
+        return (f"<{type(self).__name__}{' ' + asked if asked else ''} · {len(p.get('data') or [])} rows · "
+                f"published {str(p.get('published_at') or 'n.m.')[:10]}>")
+
+
+class Signals(_Rows):
+    """Every candidate of every earnings week, ready to describe or plot.
+
+    You rarely build this yourself — :meth:`EarningSpy.signals` returns it. One row per
+    company and report: what was read before the report, where the name stood in its week,
+    the market around it, the house's action and, once reported, what happened after.
+
+    Examples
+    --------
+    >>> signals = EarningSpy().signals(quarter="2026Q3")
+    >>> signals.describe()
+    >>> signals.plot("scatter", x="GOLD_CONVICTION", y="CAR_30_CAL").show()
+    >>> EarningSpy().signals(phase="upcoming").plot("week_board").show()
+    """
+
+
+class Sheet(_Rows):
+    """The house's picks, ready to describe or plot.
+
+    You rarely build this yourself — :meth:`EarningSpy.sheet` returns it. One row per pick,
+    with what happened after it once reported.
+
+    Examples
+    --------
+    >>> sheet = EarningSpy().sheet()
+    >>> sheet.plot("picks", outcome="CAR_30_CAL").show()
+    """
+
+
 class EarningSpy:
     """The EarningSpy client. Configure a key once, then fetch and plot.
 
@@ -607,3 +681,76 @@ class EarningSpy:
             )
 
         return Timeline(payload, _fetch_other=_fetch_other, _fetch_regime=_fetch_regime)
+
+    def signals(self, phase=None, quarter=None, start=None, end=None, ticker=None, house_action=None):
+        """Fetch the gold signals: every candidate of every earnings week, newest first.
+
+        Where the trade sheet is the house's picks, this is every name the picks were made
+        from, with what was read before each report, where the name stood in its week, the
+        market around it, the house's action and, once reported, what happened after. It
+        needs a gold key with the signals access. One call reads every page of the filters
+        given; the summary line says how many rows and pages.
+
+        Parameters
+        ----------
+        phase : {"history", "upcoming"}, optional
+            Reported names, or names still to report. Left out, both.
+        quarter : str, optional
+            The quarter of the report, e.g. ``"2026Q3"``. Not with ``start``/``end``.
+        start, end : date or str, optional
+            Report dates, both days included.
+        ticker : str, optional
+            One company.
+        house_action : {"BUY", "SELL", "NO_TRADE"}, optional
+            Only the rows the house marked so.
+
+        Returns
+        -------
+        Signals
+            The rows, ready to :meth:`~Signals.describe` or :meth:`~Signals.plot`.
+
+        Examples
+        --------
+        >>> es.signals(phase="upcoming").plot("week_board")
+        >>> es.signals(quarter="2026Q3").plot("scatter", x="SILVER_PCTL", y="CAR_30_CAL")
+        """
+        payload = fetch_signals(phase=phase, quarter=quarter, start=start, end=end, ticker=ticker,
+                                house_action=house_action, base_url=self._base_url, api_key=self._api_key,
+                                timeout=self._timeout, session=self._session)
+        log.info("gold signals · %d rows · %d pages · published %s", payload["count"], payload.get("pages") or 0,
+                 payload.get("published_at"))
+        return Signals(payload)
+
+    def sheet(self, quarter=None, start=None, end=None, action=None, ticker=None):
+        """Fetch the trade sheet: the house's picks, newest first.
+
+        It needs a gold key with the trade sheet access. One call reads every page of the
+        filters given; the summary line says how many rows and pages.
+
+        Parameters
+        ----------
+        quarter : str, optional
+            The quarter of the report, e.g. ``"2026Q3"``. Not with ``start``/``end``.
+        start, end : date or str, optional
+            Report dates, both days included.
+        action : {"BUY", "SELL"}, optional
+            Only those picks.
+        ticker : str, optional
+            One company.
+
+        Returns
+        -------
+        Sheet
+            The picks, ready to :meth:`~Sheet.describe` or :meth:`~Sheet.plot`.
+
+        Examples
+        --------
+        >>> es.sheet().plot("picks")
+        >>> es.sheet(quarter="2026Q3", action="BUY").describe()
+        """
+        payload = fetch_sheet(quarter=quarter, start=start, end=end, action=action, ticker=ticker,
+                              base_url=self._base_url, api_key=self._api_key, timeout=self._timeout,
+                              session=self._session)
+        log.info("trade sheet · %d picks · %d pages · published %s", payload["count"], payload.get("pages") or 0,
+                 payload.get("published_at"))
+        return Sheet(payload)
