@@ -15,7 +15,9 @@ from earningspy_glass.calendar_api import fetch_calendar
 from earningspy_glass.calendar_charts import describe as describe_calendar
 from earningspy_glass.calendar_charts import plot as plot_calendar
 from earningspy_glass.graph_client import (
+    anchor_logo,
     describe,
+    logo,
     nearest_peers,
     only,
     plot,
@@ -143,7 +145,8 @@ class Peers:
         measure the comparison does not carry and you get a clear error naming
         it, not a quietly wrong chart. See :func:`earningspy_glass.plot`.
         """
-        fig = mark(plot(self.payload, kind, **kwargs), self.payload)
+        theme = kwargs.get("theme", "light")
+        fig = logo(mark(plot(self.payload, kind, **kwargs), self.payload, theme), anchor_logo(self.payload), theme)
         return stamp(fig, self.payload, kind, kwargs, **self._request) if self._request else fig
 
     def __repr__(self):
@@ -195,7 +198,8 @@ class Calendar:
         The figure carries its recipe (the window's dates, the chart and its
         options, a filter as data), so EarningSpy Studio can render it.
         """
-        fig = mark(plot_calendar(self.payload, kind, **kwargs), self.payload)
+        theme = kwargs.get("theme", "light")
+        fig = logo(mark(plot_calendar(self.payload, kind, **kwargs), self.payload, theme), None, theme)
         return stamp_calendar(fig, self.payload, kind, kwargs)
 
     def __repr__(self):
@@ -274,7 +278,7 @@ class Timeline:
         fig = _timeline_bars(payload, measures, show_dates=show_dates,
                              theme=theme, title=title, regime=regime, last=last)
         self._notes = _timeline_gaps(self.payload, measures, last=last)
-        return stamp_timeline(mark(fig, self.payload), self.payload, "bars",
+        return stamp_timeline(self._finish(fig, theme), self.payload, "bars",
                               {"measures": measures, "show_dates": show_dates,
                                "theme": theme, "title": title, "regime": regime, "last": last})
 
@@ -289,7 +293,7 @@ class Timeline:
         fig = _timeline_compare(pre, post, measure, show_dates=show_dates,
                                 theme=theme, title=title, last=last)
         self._notes = []
-        return stamp_timeline(mark(fig, self.payload), self.payload, "compare",
+        return stamp_timeline(self._finish(fig, theme), self.payload, "compare",
                               {"measure": measure, "show_dates": show_dates,
                                "theme": theme, "title": title, "last": last})
 
@@ -305,9 +309,13 @@ class Timeline:
         """
         fig = _timeline_radar(self.payload, mode=mode, metrics=metrics,
                               quarters=quarters, theme=theme, title=title)
-        return stamp_timeline(mark(fig, self.payload), self.payload, "radar",
+        return stamp_timeline(self._finish(fig, theme), self.payload, "radar",
                               {"mode": mode, "metrics": metrics, "quarters": quarters,
                                "theme": theme, "title": title})
+
+    def _finish(self, fig, theme):
+        """The sample note and the company's logo, as the theme draws them."""
+        return logo(mark(fig, self.payload, theme), self.payload.get("logo"), theme)
 
     def _regime_payload(self):
         """The history with the market regime on every row: as served, or joined from
@@ -371,7 +379,8 @@ class _Rows:
         ``source``, ``quarter``, ``filter``, ``ranges``, ``highlight``); they only show or hide
         the rows served. See :func:`earningspy_glass.signals_charts.plot`.
         """
-        return mark(_signals.plot(self.payload, kind, **kwargs), self.payload)
+        theme = kwargs.get("theme", "light")
+        return logo(mark(_signals.plot(self.payload, kind, **kwargs), self.payload, theme), None, theme)
 
     def __repr__(self):
         p = self.payload

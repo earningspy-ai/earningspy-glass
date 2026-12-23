@@ -2,7 +2,9 @@
 
 import pytest
 
-from earningspy_glass import DARK, LIGHT, ChartError, Peers, Theme, recipe, sample
+import copy
+
+from earningspy_glass import DARK, EARNINGSPY, LIGHT, ChartError, Peers, Theme, Timeline, recipe, sample
 
 MINE = Theme.from_base(LIGHT, name="mine", bg="#0b0f14", panel="#111821", ink="#e6edf3",
                        title_font="Georgia, serif", body_font="Arial, sans-serif", bar_corner_radius=4,
@@ -81,6 +83,13 @@ def test_the_charts_cannot_change_a_theme():
     ({"bar_corner_radius": 99}, "bar_corner_radius is a whole number of pixels from 0 to 20"),
     ({"bar_corner_radius": True}, "bar_corner_radius is a whole number"),
     ({"colour": "#ffffff"}, "a theme has no colour"),
+    ({"hover_bg": "navy"}, "hover_bg is a colour"),
+    ({"chip": "#abcd"}, "chip is a colour"),
+    ({"title_weight": 450}, "title_weight is 400, 500, 600 or 700"),
+    ({"company_logos": "yes"}, "company_logos is True or False"),
+    ({"brand_logo": "http://example.com/logo.png"}, "brand_logo is an https:// address"),
+    ({"brand_logo": "javascript:alert(1)"}, "brand_logo is an https:// address"),
+    ({"brand_logo": "data:text/html;base64,PGI+"}, "brand_logo is an https:// address"),
 ])
 def test_a_theme_is_checked_when_it_is_made(change, words):
     with pytest.raises(ChartError, match=words.replace("[", r"\[").replace("]", r"\]")):
@@ -88,7 +97,7 @@ def test_a_theme_is_checked_when_it_is_made(change, words):
 
 
 def test_an_unknown_theme_name_says_what_to_use():
-    with pytest.raises(ChartError, match="choose one of light, dark, or pass a Theme of your own"):
+    with pytest.raises(ChartError, match="choose one of light, dark, earningspy, or pass a Theme of your own"):
         sample().plot("scatter", x="pe", y="roic", theme="neon")
 
 
@@ -100,3 +109,57 @@ def test_charts_that_colour_by_part_take_the_themes_colours(make):
     """Parts a chart doesn't colour itself come from the theme, not from plotly's own palette."""
     assert list(make(MINE).layout.colorway) == list(MINE.donut)
     assert list(make("light").layout.colorway) == list(LIGHT.donut)
+
+
+# --- the earningspy theme, the sample chip and logos -------------------------------------------
+
+LOGO = "https://logos.example.com/ZZAA/mark.png"
+BRAND = "data:image/svg+xml;base64,PHN2Zy8+"
+
+
+def _with_logo(payload, where):
+    payload = copy.deepcopy(payload)
+    if where == "anchor":
+        next(p for p in payload["points"] if p["role"] == "anchor")["logo"] = LOGO
+    else:
+        payload["logo"] = LOGO
+    return payload
+
+
+def test_earningspy_is_built_in_and_draws_every_chart_kind():
+    for kind, fig in _every_chart("earningspy").items():
+        assert fig.layout.paper_bgcolor == EARNINGSPY.bg, kind
+        assert fig.layout.hoverlabel.bgcolor == EARNINGSPY.hover_bg, kind
+        assert "font-weight:500" in fig.layout.title.text, kind
+
+
+def test_the_sample_note_is_a_chip_where_the_theme_has_one():
+    chip = sample().plot("scatter", x="pe", y="roic", theme="earningspy")
+    assert "SAMPLE DATA" not in chip.layout.title.text
+    assert [a.bgcolor for a in chip.layout.annotations if "SAMPLE DATA" in (a.text or "")] == [EARNINGSPY.chip]
+    plain = sample().plot("scatter", x="pe", y="roic")
+    assert "SAMPLE DATA" in plain.layout.title.text
+
+
+def test_a_peers_chart_shows_its_anchor_s_logo_where_the_theme_draws_logos():
+    peers = Peers(_with_logo(sample().payload, "anchor"))
+    assert [i.source for i in peers.plot("bar_pctile", theme="earningspy").layout.images] == [LOGO]
+    assert peers.plot("bar_pctile").layout.images == ()          # light draws no logos
+
+
+def test_a_timeline_shows_its_company_s_logo():
+    timeline = Timeline(_with_logo(sample("timeline").payload, "top"))
+    assert [i.source for i in timeline.bars("EPS", theme="earningspy").layout.images] == [LOGO]
+
+
+def test_a_calendar_shows_the_theme_s_brand_logo():
+    calendar = sample("calendar")
+    assert calendar.plot("treemap", theme="earningspy").layout.images == ()
+    branded = Theme.from_base(EARNINGSPY, name="branded", brand_logo=BRAND)
+    assert [i.source for i in calendar.plot("treemap", theme=branded).layout.images] == [BRAND]
+
+
+def test_a_logo_that_is_not_an_image_address_is_left_off():
+    payload = _with_logo(sample().payload, "anchor")
+    next(p for p in payload["points"] if p["role"] == "anchor")["logo"] = "javascript:alert(1)"
+    assert Peers(payload).plot("bar_pctile", theme="earningspy").layout.images == ()

@@ -1,7 +1,8 @@
 """The look of every chart: colours, palettes, fonts and bar style, in one object.
 
 Every chart kind reads its theme from here, so a theme changes all of them at once. Glass
-ships ``light`` and ``dark``; a :class:`Theme` of your own goes wherever ``theme=`` does::
+ships ``light``, ``dark`` and ``earningspy`` (the EarningSpy brand); a :class:`Theme` of your own
+goes wherever ``theme=`` does::
 
     from earningspy_glass import Theme, LIGHT
 
@@ -24,13 +25,17 @@ _HEX = re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})")
 # could close an attribute or open a tag.
 _FONT = re.compile(r"[A-Za-z0-9 ,\-]{1,160}")
 _NAME = re.compile(r"[a-z][a-z0-9_\-]{0,31}")
+# A picture goes into a figure as is, so only an image: an https address or an embedded image.
+_IMAGE = re.compile(r"(?:https://[^\s\"'<>]{1,2000}|data:image/(?:png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]{1,2000000})")
 _COLOURS = ("bg", "panel", "ink", "muted", "grid", "line", "accent", "anchor", "treemap_mid")
+_OPTIONAL_COLOURS = ("hover_bg", "hover_ink", "chip")
 DONUT_HUES = 7     # the charts read the donut palette by position, up to the seventh
 
 
 @dataclass(frozen=True)
 class Theme:
-    """A chart theme. Every field is required; :meth:`from_base` copies one and changes a few.
+    """A chart theme. The fields up to ``treemap_mid`` and the fonts are required, the rest have
+    defaults; :meth:`from_base` copies one and changes a few.
 
     Args:
         name: a short lowercase name, recorded in each figure's recipe.
@@ -45,6 +50,14 @@ class Theme:
         treemap_mid: the middle colour of the calendar treemap's scale.
         title_font, body_font: font family lists, system fonts (nothing is loaded).
         bar_corner_radius: rounded bar ends, in pixels (0: square).
+        title_weight: the title's font weight, 400 (regular) to 700 (bold).
+        hover_bg, hover_ink: the hover label's ground and text (None: ``bg`` and ``ink``).
+        chip: the ground of the "sample data" chip at the top right, with ``ink`` text
+            (None: the note goes in the title instead).
+        company_logos: draw the logo of the company a chart is about, where the service sends
+            one: the anchor on a peers chart, the company on a timeline.
+        brand_logo: a logo for the charts about a whole window (calendar, signals, sheet): an
+            ``https://`` address or a ``data:image/...;base64,`` image. None: no logo.
 
     Raises:
         ChartError: a field is missing, or not in the form above.
@@ -67,6 +80,12 @@ class Theme:
     title_font: str
     body_font: str
     bar_corner_radius: int = 0
+    title_weight: int = 400
+    hover_bg: str = None
+    hover_ink: str = None
+    chip: str = None
+    company_logos: bool = False
+    brand_logo: str = None
 
     def __post_init__(self):
         if not isinstance(self.name, str) or not _NAME.fullmatch(self.name):
@@ -85,6 +104,17 @@ class Theme:
         radius = self.bar_corner_radius
         if isinstance(radius, bool) or not isinstance(radius, int) or not 0 <= radius <= 20:
             raise ChartError(f"bar_corner_radius is a whole number of pixels from 0 to 20: got {radius!r}.")
+        for field in _OPTIONAL_COLOURS:
+            if getattr(self, field) is not None:
+                _colour(field, getattr(self, field))
+        weight = self.title_weight
+        if isinstance(weight, bool) or weight not in (400, 500, 600, 700):
+            raise ChartError(f"title_weight is 400, 500, 600 or 700: got {weight!r}.")
+        if not isinstance(self.company_logos, bool):
+            raise ChartError(f"company_logos is True or False: got {self.company_logos!r}.")
+        if self.brand_logo is not None and not image(self.brand_logo):
+            raise ChartError("brand_logo is an https:// address or a data:image/...;base64, image "
+                             "(png, jpeg, webp or svg+xml).")
 
     @classmethod
     def from_base(cls, base: "Theme", **changes) -> "Theme":
@@ -108,6 +138,11 @@ class Theme:
             out[f.name] = [list(v) if isinstance(v, (list, tuple)) else v for v in value] \
                 if isinstance(value, tuple) else value
         return out
+
+
+def image(source) -> bool:
+    """Whether ``source`` can go into a figure as a picture: an https address or an embedded image."""
+    return isinstance(source, str) and bool(_IMAGE.fullmatch(source))
 
 
 def _colour(field, value):
@@ -164,7 +199,26 @@ DARK = Theme(
     title_font=_TITLE_FONT, body_font=_BODY_FONT,
 )
 
-BUILT_IN = {"light": LIGHT, "dark": DARK}
+# The EarningSpy brand: a white chart in the brand's ink, one bordeaux mark per chart, rises in
+# green and falls in red, the sample note as a lilac chip, and the company's logo.
+_BRAND_FONT = "Space Grotesk, Helvetica Neue, Arial, sans-serif"
+EARNINGSPY = Theme(
+    name="earningspy",
+    bg="#ffffff", panel="#ffffff", ink="#192a3c", muted="#4a5a69", grid="#c9d1d6", line="#91a1ab",
+    accent="#3e5278", anchor="#6a2638",
+    # One-sided: how much, from the hairline to the ink.
+    sequential=[[0.0, "#c9d1d6"], [1.0, "#192a3c"]],
+    # Two-sided: a fall, the hairline at zero, a rise.
+    diverging=[[0.0, "#b64240"], [0.5, "#c9d1d6"], [1.0, "#18745b"]],
+    # Anchor first, as in every theme, so the company a chart centres on is the bordeaux mark.
+    series=["#6a2638", "#192a3c", "#91a1ab", "#4a5a69", "#a79ccb", "#3e5278", "#c88a96", "#6f6aa3"],
+    donut=["#192a3c", "#6a2638", "#91a1ab", "#a79ccb", "#4a5a69", "#c88a96", "#3e5278"],
+    treemap_mid="#91a1ab",
+    title_font=_BRAND_FONT, body_font=_BRAND_FONT,
+    title_weight=500, hover_bg="#192a3c", hover_ink="#f2f0e8", chip="#a79ccb", company_logos=True,
+)
+
+BUILT_IN = {"light": LIGHT, "dark": DARK, "earningspy": EARNINGSPY}
 
 
 def resolve(theme) -> Theme:

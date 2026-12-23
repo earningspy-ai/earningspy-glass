@@ -10,6 +10,8 @@ from functools import lru_cache
 from pathlib import Path
 
 from earningspy_glass.errors import RequestError
+from earningspy_glass.graph_client import LOGO_PX
+from earningspy_glass.themes import resolve
 
 KINDS = ("peers", "calendar", "timeline", "signals", "sheet")
 _FILE = "sample.json"
@@ -71,11 +73,20 @@ def sample(kind="peers"):
     return Timeline(_payload("timeline_pre"), _fetch_other=lambda: _payload("timeline_post"))
 
 
-def mark(fig, payload):
-    """Say in the title that a chart shows sample data; any other chart is untouched."""
+def mark(fig, payload, theme="light"):
+    """Say that a chart shows sample data: a chip at the top right where the theme has one,
+    else a note in the title. Any other chart is untouched."""
     about = payload.get("sample")
-    if about:
-        head, line, rest = (fig.layout.title.text or "").partition("<br>")
-        note = "SAMPLE DATA, invented companies"
-        fig.update_layout(title_text=f"{head} · {note}{line}{rest}" if head else note)
+    if not about:
+        return fig
+    note = "SAMPLE DATA, invented companies"
+    chip = resolve(theme).chip
+    if chip:
+        # Above the logo's place, so the two never cover each other.
+        fig.add_annotation(text=f"<b>{note}</b>", xref="paper", yref="paper", x=1, y=1, xanchor="right",
+                           yanchor="bottom", yshift=LOGO_PX + 8, showarrow=False, bgcolor=chip, borderpad=5,
+                           font=dict(size=11, color=resolve(theme).ink))
+        return fig
+    head, line, rest = (fig.layout.title.text or "").partition("<br>")
+    fig.update_layout(title_text=f"{head} · {note}{line}{rest}" if head else note)
     return fig

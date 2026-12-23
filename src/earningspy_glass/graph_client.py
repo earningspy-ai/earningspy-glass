@@ -308,8 +308,9 @@ def _layout(fig, t, title, subtitle=None, height=620):
         colorway=t["donut"],
         font=dict(family=t["body_font"], color=t["ink"], size=13),
         title=dict(
-            text=(f"<span style='font-family:{t['title_font']};font-size:21px'>"
-                  f"{title}</span>"
+            text=(f"<span style='font-family:{t['title_font']};font-size:21px"
+                  + (f";font-weight:{t['title_weight']}" if t["title_weight"] != 400 else "")
+                  + f"'>{title}</span>"
                   + (f"<br><span style='font-size:12.5px;color:{t['muted']}'>"
                      f"{subtitle}</span>" if subtitle else "")),
             # A fixed distance from the top (≈22px), not a share of the height:
@@ -318,8 +319,8 @@ def _layout(fig, t, title, subtitle=None, height=620):
         ),
         margin=dict(l=64, r=34, t=96 if subtitle else 74, b=58),
         height=height,
-        hoverlabel=dict(bgcolor=t["bg"], bordercolor=t["line"],
-                        font=dict(family=t["body_font"], size=12, color=t["ink"]),
+        hoverlabel=dict(bgcolor=t["hover_bg"] or t["bg"], bordercolor=t["hover_bg"] or t["line"],
+                        font=dict(family=t["body_font"], size=12, color=t["hover_ink"] or t["ink"]),
                         # Force left alignment. Plotly otherwise right-aligns the
                         # text for points on the right of the plot (and centres
                         # near the middle), which shifts every line independently
@@ -346,6 +347,36 @@ def _layout(fig, t, title, subtitle=None, height=620):
     fig.update_xaxes(**axis)
     fig.update_yaxes(**axis)
     return fig
+
+
+LOGO_PX = 36     # a logo's height on a chart, in pixels
+
+
+def logo(fig, source, theme="light"):
+    """``fig`` with ``source`` as a logo at the top right, where the theme draws logos.
+
+    ``source`` is the picture the service sent for the company a chart is about (or None);
+    a chart about a whole window passes None and gets the theme's ``brand_logo``. A logo that is
+    not an https address or an embedded image is left off: it is decoration, never data.
+    """
+    t = _themes.resolve(theme)
+    picture = source if t.company_logos and source else t.brand_logo
+    if not _themes.image(picture):
+        return fig
+    height = fig.layout.height or 620
+    margin = fig.layout.margin
+    plot_height = max(height - (margin.t or 0) - (margin.b or 0), 1)
+    fig.add_layout_image(source=picture, xref="paper", yref="paper", x=1, y=1, xanchor="right", yanchor="bottom",
+                         sizex=0.5, sizey=LOGO_PX / plot_height, sizing="contain", layer="above")
+    return fig
+
+
+def anchor_logo(payload):
+    """The logo the service sent for a comparison's anchor, or None."""
+    for point in payload.get("points") or []:
+        if point.get("role") == "anchor":
+            return point.get("logo")
+    return None
 
 
 def _rgba(hex_color, alpha):
