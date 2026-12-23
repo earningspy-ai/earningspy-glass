@@ -104,7 +104,8 @@ ui = controls_for(cards)     # in one cell: changing a control never fetches aga
 grid(cards, ui)              # in the next: one card per row
 ```
 
-`grid(cards, ui, theme=mine)` draws the whole dashboard in a theme of your own.
+`grid(cards, ui, theme=mine)` draws the whole dashboard in a theme of your own: each card
+takes its ground, border and fonts from the theme, as its chart does.
 
 ## Tiers
 

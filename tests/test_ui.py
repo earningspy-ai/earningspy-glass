@@ -74,6 +74,24 @@ def test_a_card_without_data_says_why(peers):
     assert "No data for this chart." in shown
 
 
+def test_a_card_takes_its_frame_and_fonts_from_the_theme(peers):
+    from earningspy_glass import EARNINGSPY, LIGHT
+    chart = Chart("s", "Value against quality", peers, "scatter", {"x": "pe", "y": "roic"})
+    for theme in (LIGHT, EARNINGSPY):
+        shown = _text(card(chart, controls(chart), theme=theme.name))
+        assert f"background:{theme.bg}" in shown and f"border:1px solid {theme.grid}" in shown
+        assert f"font-family:{theme.title_font}" in shown
+
+
+def test_a_card_says_whether_its_data_is_sample_or_live(peers):
+    from earningspy_glass import EARNINGSPY, Peers
+    sample_card = _text(card(Chart("s", "V", peers, "bar_pctile"), controls(Chart("s", "V", peers, "bar_pctile")),
+                             theme="earningspy"))
+    assert ">Sample</span>" in sample_card and f"background:{EARNINGSPY.chip}" in sample_card
+    live = Peers({k: v for k, v in peers.payload.items() if k != "sample"})
+    assert ">Live</span>" in _text(card(Chart("s", "V", live, "bar_pctile"), controls(Chart("s", "V", live, "bar_pctile"))))
+
+
 def test_a_glass_error_is_one_line_not_a_crash(peers):
     chart = Chart("d", "Shift", peers, "dumbbell")             # needs the before-and-after view
     shown = _text(card(chart, controls(chart)))

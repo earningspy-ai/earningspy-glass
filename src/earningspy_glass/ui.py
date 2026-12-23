@@ -29,6 +29,7 @@ from earningspy_glass.client import Calendar, Peers, Sheet, Signals, Timeline
 from earningspy_glass.errors import ChartError, EarningSpyError
 from earningspy_glass.filters import Filter, earnings_week
 from earningspy_glass.graph_client import available_metrics
+from earningspy_glass.themes import resolve
 
 # The controls each chart kind offers, by what it draws from. A control named here is built from
 # the payload; anything else a Chart passes stays fixed.
@@ -431,15 +432,31 @@ def table(chart: Chart, values: dict, downloads: bool = False):
     return mo.ui.table(rows, selection=None, page_size=10, show_download=downloads)
 
 
+def _badge(chart, t):
+    """"Sample" on a card drawn from invented data, "Live" on one drawn from the service."""
+    if chart.source is None:
+        return ""
+    if (getattr(chart.source, "payload", None) or {}).get("sample"):
+        look = f"background:{t.chip};color:{t.ink}" if t.chip else f"border:1px solid {t.line};color:{t.muted}"
+        return f'<span class="glass-badge" style="{look};{_BADGE}">Sample</span>'
+    return f'<span class="glass-badge" style="border:1px solid {t.grid};color:{t.muted};{_BADGE}">Live</span>'
+
+
+_BADGE = "font-size:11px;font-weight:600;letter-spacing:.04em;padding:2px 8px;border-radius:4px;margin-left:10px"
+
+
 def card(chart: Chart, ui, theme="light", downloads: bool = False):
     """A card: its title, the "Show controls" fold, then the chart (or its table) and its note.
 
     ``ui`` is the card's own widgets (``controls_for(...)[chart.key]``). The fold stays open
-    while a reader changes the controls inside it.
+    while a reader changes the controls inside it. The card takes its colours and fonts from
+    ``theme``, as its chart does; the page around it is the notebook's.
     """
-    title = mo.md(f'<div class="glass-card-title">{chart.title}</div>')
+    t = resolve(theme)
+    title = mo.md(f'<div class="glass-card-title" style="font-family:{t.title_font};font-size:16px;'
+                  f'font-weight:{t.title_weight};color:{t.ink}">{chart.title}{_badge(chart, t)}</div>')
     if chart.source is None:
-        return mo.vstack([title, chart.notice or notice("No data for this chart.")], gap=0.25)
+        return _framed(mo.vstack([title, chart.notice or notice("No data for this chart.")], gap=0.25), t)
     values = ui.value
     fold = mo.accordion({"Show controls": mo.hstack(
         [ui["view"], *(ui[name] for name in _control_names(chart))], justify="start", wrap=True, gap=1)})
@@ -447,8 +464,14 @@ def card(chart: Chart, ui, theme="light", downloads: bool = False):
              else draw(lambda: figure(chart, values, theme)))
     parts = [title, fold, shown]
     if chart.note:
-        parts.append(mo.md(f'<div class="glass-card-note">{chart.note}</div>'))
-    return mo.vstack(parts, gap=0.25)
+        parts.append(mo.md(f'<div class="glass-card-note" style="font-size:12.5px;color:{t.muted}">{chart.note}</div>'))
+    return _framed(mo.vstack(parts, gap=0.25), t)
+
+
+def _framed(content, t):
+    """The card's frame: the chart's own ground, a hairline border and rounded corners."""
+    return content.style({"background": t.bg, "border": f"1px solid {t.grid}", "border-radius": "16px",
+                          "padding": "16px 20px", "color": t.ink, "font-family": t.body_font})
 
 
 def _cards(charts):
