@@ -1,16 +1,23 @@
 """Make the sample data Glass ships, so its charts can be tried without a key.
 
     python tools/make_sample.py            write src/earningspy_glass/sample.json  (needs EARNINGSPY_API_KEY and the sample extra)
+                                           and sample_signals.json
+    python tools/make_sample.py signals    write sample_signals.json only (no key needed)
 
 Every company, ticker, figure and market reading is invented from a fixed seed: no real company's data is in it. Only
 the description of the measures (label, format, which end is better) is read from the API, so the charts read the same as
-on live data. Scores and forward reads never ship.
+on live data. Scores and forward reads never ship in sample.json.
+
+sample_signals.json is the gold signals and the trade sheet: invented names, scores, ranks and outcomes from their own
+seed, so the signals charts can be tried. Nothing in it is read from the API: no score, rank or pick of a real company,
+and no rule. Ranks are a random order and the sample marks each side's first name as its pick.
 """
 from __future__ import annotations
 
 import datetime as dt
 import json
 import re
+import sys
 import warnings
 from pathlib import Path
 
@@ -20,6 +27,7 @@ from earningspy_glass import EarningSpy
 SEASON, START, END, AS_OF = "2026Q2", "2026-04-01", "2026-06-30", "2026-06-30"
 WEEK = ("2026-06-01", "2026-06-05")
 OUT = Path(__file__).resolve().parents[1] / "src" / "earningspy_glass" / "sample.json"
+OUT_SIGNALS = OUT.with_name("sample_signals.json")
 INDUSTRY, SECTOR = "Sample Beverages", "Consumer Defensive"
 NEVER = re.compile(r"QUALITY_|SILVER_|GOLD_|CONVICTION|ABNORMAL|EVENT_SCORE|ESPY|QS_VS|CAR_|_RET\b|OUTCOME", re.I)
 
@@ -192,7 +200,97 @@ def frame(rows, described, **extra):
             "layers_included": ["bronze", "silver"], "warnings": [], "count": len(rows), **extra}
 
 
+# --- the gold signals and the trade sheet ---------------------------------------------------------------------------
+
+PUBLISHED = "2026-06-29"                       # the Monday the sample's signals were published: later weeks are upcoming
+FIRST_WEEK, WEEKS, THIN_WEEK = dt.date(2026, 1, 5), 27, dt.date(2026, 3, 30)
+GENERATIONS = (("V1", dt.date(2026, 3, 2)), ("V3", None))           # (generation, the first week of the next one)
+SIGNAL_NAMES = [f"{a} {b}" for a in ("Arbor", "Brightline", "Coral", "Delta Ridge", "Evergreen", "Foxglove", "Gale",
+                                     "Halcyon", "Ironwood", "Juniper", "Keystone", "Lumen")
+                for b in ("Labs", "Holdings")]
+SIGNAL_SECTORS = ("Technology", "Healthcare", "Industrials", "Consumer Cyclical", "Financial", SECTOR)
+HORIZONS = {"CAR_3": 5, "1+3_RET": 5, "CAR_30": 45, "CAR_30_CAL": 32, "1+30_RET": 45, "1+30_CAL_RET": 32,
+            "SPX_30_CAL_RET": 32, "CAR_60": 90, "CAR_60_CAL": 62, "1+60_RET": 90, "1+60_CAL_RET": 62, "SPX_60_CAL_RET": 62}
+
+
+def signal_rows():
+    """Every invented candidate of every week, newest first: both generations, every source, a thin week, upcoming
+    names without outcomes, NO_TRADE rows and a name whose hard gate fails."""
+    rand = np.random.default_rng(7)
+    names = [(f"ZZ{chr(77 + i // 6)}{chr(65 + i % 6)}", name, SIGNAL_SECTORS[i % len(SIGNAL_SECTORS)])
+             for i, name in enumerate(SIGNAL_NAMES)]
+    published, rows = dt.date.fromisoformat(PUBLISHED), []
+    for w in range(WEEKS):
+        monday = FIRST_WEEK + dt.timedelta(weeks=w)
+        generation = next(g for g, until in GENERATIONS if until is None or monday < until)
+        upcoming = monday >= published
+        source = "live" if upcoming else "oos" if monday < dt.date(2026, 4, 1) else "snapshot"
+        pool = 3 if monday == THIN_WEEK else int(rand.integers(8, 15))
+        chosen = rand.choice(len(names), size=pool, replace=False)
+        buy, sell = rand.permutation(pool) + 1, rand.permutation(pool) + 1
+        failed = w == 20                                        # this week's first BUY name fails its hard gate
+        for k, i in enumerate(chosen):
+            ticker, company, sector = names[i]
+            day = monday + dt.timedelta(days=int(rand.integers(0, 4)))
+            cap = round(float(np.exp(rand.normal(22.8, 1.3))), -6)
+            ranked = generation != "V1"                         # the sample's V1 weeks carry no BUY read
+            gate = not (failed and buy[k] == 1) and not (k == 3 and w % 9 == 4)
+            action = ("BUY" if ranked and buy[k] == 1 and gate and pool > 3 else
+                      "SELL" if sell[k] == 1 and gate and pool > 3 else "NO_TRADE")
+            row = {"EARNINGS_DATE": f"{day}T00:00:00", "TICKER": ticker, "COMPANY": company, "SECTOR": sector,
+                   "INDUSTRY": f"Sample {company.split()[-1]}", "IS_S&P500": int(cap > 2e10),
+                   "PHASE": "upcoming" if upcoming else "history", "SCORE_SOURCE": source,
+                   "SCORE_GENERATION": generation, "RUN_DATE": None if source == "oos" else str(monday - dt.timedelta(3)),
+                   "GOLD_IS_ABNORMAL_VERSION": f"sample-{generation.lower()}", "SILVER_VERSION": f"sample-{generation.lower()}",
+                   "GOLD_CONVICTION": round(float(rand.uniform(0, 1)), 4) if ranked else None,
+                   "SILVER_PCTL": round(float(rand.uniform(0, 100)), 1), "QUALITY_SCORE": round(float(rand.uniform(0, 1)), 4),
+                   "GOLD_IS_ABNORMAL_PROB": round(float(rand.uniform(0.2, 0.95)), 4),
+                   "QUALITY_SCORE_V1": round(float(rand.uniform(0, 1)), 4) if generation == "V1" else None,
+                   "WEEK_POOL_N": pool, "BUY_WEEK_RANK": int(buy[k]) if ranked else None, "BUY_WEEK_N": pool if ranked else None,
+                   "SELL_WEEK_RANK": int(sell[k]), "SELL_WEEK_N": pool,
+                   "MARKET_CAP": cap, "AVG_VOLUME": round(float(rand.uniform(4e5, 9e6)), -3),
+                   "PREV_CLOSE": round(float(rand.uniform(12, 420)), 2), "OPTIONABLE": 1,
+                   "VIX_AT_ENTRY": round(float(rand.uniform(13, 26)), 2), "VIX_PRE_2W": round(float(rand.uniform(13, 26)), 2),
+                   "EARNING_VIX": None if upcoming else round(float(rand.uniform(13, 26)), 2),
+                   "HOUSE_ACTION": action, "HOUSE_HARD_GATE": gate,
+                   "SHEET_ACTION": None if action == "NO_TRADE" else action,
+                   "SHEET_RULE": None if action == "NO_TRADE" else "previous" if generation == "V1" else "house"}
+            for column, days in HORIZONS.items():
+                closed = (published - day).days >= days
+                spread = 0.05 * (days / 5) ** 0.5
+                row[column] = round(float(rand.normal(0.004, spread)), 4) if closed else None
+            rows.append(row)
+    rows.sort(key=lambda r: r["TICKER"])
+    rows.sort(key=lambda r: r["EARNINGS_DATE"], reverse=True)
+    return rows
+
+
+def signals_sample():
+    rows = signal_rows()
+    at = f"{PUBLISHED}T10:00:00Z"
+    signals = {"data": rows, "next_cursor": None, "count": len(rows), "filters": {}, "sort": "desc", "published_at": at,
+               "rules": {"rules": [{"id": "sample", "note": "invented for the sample: no rule ships"}]},
+               "source": "signals", "view": "signals", "request": {}, "pages": 1}
+    keep = ("EARNINGS_DATE", "TICKER", "COMPANY", "SECTOR", "INDUSTRY", "GOLD_CONVICTION", "SILVER_PCTL",
+            "GOLD_IS_ABNORMAL_PROB", "MARKET_CAP", "VIX_PRE_2W", "EARNING_VIX", *HORIZONS)
+    picks = [{**{k: r[k] for k in keep}, "PICKED_AT": f"{r['RUN_DATE'] or r['EARNINGS_DATE'][:10]}T09:00:00",
+              "TRADE_ACTION": r["SHEET_ACTION"]} for r in rows if r["SHEET_ACTION"]]
+    sheet = {"data": picks, "next_cursor": None, "count": len(picks), "filters": {}, "sort": "desc", "published_at": at,
+             "selection": {"note": "invented for the sample: no rule ships"}, "source": "trade_sheet", "view": "sheet",
+             "request": {}, "pages": 1}
+    return {"as_of": PUBLISHED, "fictional": True, "signals": signals, "sheet": sheet}
+
+
+def write_signals():
+    sample = signals_sample()
+    OUT_SIGNALS.write_text(json.dumps(sample, ensure_ascii=False, separators=(",", ":")) + "\n")
+    print(f"{OUT_SIGNALS.name}: signals {sample['signals']['count']} · sheet {sample['sheet']['count']}")
+
+
 def main():
+    if sys.argv[1:] == ["signals"]:
+        write_signals()
+        return
     warnings.simplefilter("ignore")
     es = EarningSpy(verbose=False)
     week = es.rows("calendar_quant", "pre", tier="silver", start=WEEK[0], end=WEEK[0])
@@ -207,6 +305,7 @@ def main():
     OUT.write_text(text + "\n")
     print(f"{OUT.name}: {len(text) / 1024:.0f} KB · peers {len(sample['peers']['points'])} · calendar "
           f"{sample['calendar']['count']} · timeline {pre['count']}/{post['count']}")
+    write_signals()
 
 
 if __name__ == "__main__":

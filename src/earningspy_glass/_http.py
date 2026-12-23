@@ -143,8 +143,9 @@ def get_json(url, params, key, *, timeout=30, session=None, what="this call",
         error = translate(response, what, tier)
         wait = _retry_after(response)
         wait = BACKOFF * 2 ** attempt if wait is None else wait
-        spent = getattr(error, "quota_spent", False)
-        if last or spent or response.status_code not in RETRY_STATUS or wait > MAX_WAIT:
+        # A spent quota, or a view the service has not published, will not change in a moment.
+        lasting = getattr(error, "quota_spent", False) or _code(response) == "not_published"
+        if last or lasting or response.status_code not in RETRY_STATUS or wait > MAX_WAIT:
             raise error
         _sleep(wait)
     raise AssertionError("unreachable")      # pragma: no cover
@@ -152,7 +153,7 @@ def get_json(url, params, key, *, timeout=30, session=None, what="this call",
 
 def get_pages(url, params, key, max_rows=None, **kwargs):
     """Follow ``next_cursor`` until it runs out (or ``max_rows`` are in); return
-    (the rows, the last envelope, with every page's facts)."""
+    (the rows, the last envelope, with every page's facts and ``pages``: how many were read)."""
     rows, cursor, seen, facts = [], None, set(), []
     while True:
         page = dict(params, **({"cursor": cursor} if cursor else {}))
@@ -166,9 +167,9 @@ def get_pages(url, params, key, max_rows=None, **kwargs):
         facts.append(envelope.get("facts"))
         cursor = envelope.get("next_cursor")
         if max_rows is not None and len(rows) >= max_rows:
-            return rows[:max_rows], _with_facts(envelope, facts)
+            return rows[:max_rows], {**_with_facts(envelope, facts), "pages": len(facts)}
         if not cursor:
-            return rows, _with_facts(envelope, facts)
+            return rows, {**_with_facts(envelope, facts), "pages": len(facts)}
         if cursor in seen:
             raise ContractError("the API repeated a page, so the list cannot be completed.")
         seen.add(cursor)
@@ -190,12 +191,22 @@ def _json_object(response, what):
     return body
 
 
+def _body(response):
+    try:
+        return response.json()
+    except ValueError:
+        return None
+
+
+def _code(response):
+    """The service's own code for a failure (``"capability_required"``), or None."""
+    body = _body(response)
+    return body.get("code") if isinstance(body, dict) else None
+
+
 def _detail(response):
     """The service's own words about a failure, plus its request id."""
-    try:
-        body = response.json()
-    except ValueError:
-        body = None
+    body = _body(response)
     request_id = (getattr(response, "headers", None) or {}).get("x-amzn-RequestId")
     if not isinstance(body, dict):
         text = "" if body is not None else str(getattr(response, "text", "") or "").strip()
@@ -219,6 +230,10 @@ def translate(response, what, tier=None):
     if code == 401:
         return AuthError("your API key was not accepted. Check it is complete and still "
                          "active: https://earningspy.ai.", **meta)
+    if code == 403 and _code(response) == "capability_required":
+        # A gold key, but this view is granted on its own.
+        return TierError(f"your key does not have access to {what}: this view needs its own access on "
+                         f"a gold plan. Ask EarningSpy for it at https://earningspy.ai.", **meta)
     if code == 403:
         # The gateway answers a bare "Forbidden" for a key it does not know, and the
         # service explains itself when the tier is what is missing. Only the second
@@ -244,5 +259,7 @@ def translate(response, what, tier=None):
                             "Set the base URL to the API itself.", **meta)
     if 400 <= code < 500:
         return RequestError(detail or f"the request for {what} was rejected (HTTP {code}).", **meta)
+    if _code(response) == "not_published":
+        return ServiceError(f"{detail or f'{what} is not published yet'} — try again later.", **meta)
     return ServiceError(detail or f"the EarningSpy API could not answer (HTTP {code}) — "
                         f"try again in a moment.", **meta)
