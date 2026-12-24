@@ -236,6 +236,11 @@ class TestChangeScatter:
         fig = change_scatter(calendar_post, metric="ep_quant")
         assert isinstance(fig, go.Figure)
 
+    def test_no_move_is_a_solid_baseline_in_the_ink(self, calendar_post):
+        fig = change_scatter(calendar_post, metric="ep_quant", theme="earningspy")
+        zero = next(s for s in fig.layout.shapes if s.y0 == 0 and s.y1 == 0)
+        assert (zero.line.color, zero.line.width, zero.line.dash) == ("#192a3c", 1.5, None)
+
     def test_pairs_level_with_its_change_axis(self, calendar_post):
         fig = change_scatter(calendar_post, metric="ep_quant")
         assert "now" in fig.layout.xaxis.title.text.lower()
@@ -482,6 +487,12 @@ def test_a_rank_that_did_not_move_says_so(calendar_post):
     row["ROE_QUANT_CHANGE"] = 0.2                        # rounds to no move
     shown = _hover(payload, row, ["ep_quant"]).replace("&nbsp;", " ")
     assert "ROE: 32.8% <span style='opacity:.55'>12p</span> ±0" in shown
+
+
+def test_a_named_mark_carries_its_ticker_beside_it_without_a_leader_line():
+    fig = sample("calendar").plot("scatter", highlight="Sample Circuits")
+    names = [a for a in fig.layout.annotations if (a.text or "").startswith("<b>ZZ")]
+    assert names and not any(a.showarrow for a in names)
 
 
 def test_the_donut_centre_is_large_for_a_count_and_steps_down_for_a_total():

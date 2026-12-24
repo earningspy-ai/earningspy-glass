@@ -921,9 +921,12 @@ def _label_bars(fig, payload, rows, membership, labels, valueof, group_col, t, n
                 valueof, lambda r: r.get("TICKER"), t, names=names)
 
 
+_NAME_GAP = 6   # pixels between a named mark's centre and the corner of its ticker
+
+
 def _name_marks(fig, payload, rows, membership, labels, xof, yof, t, names=True):
     """Name the largest ``labels`` companies of the highlighted group: the ticker on
-    the chart, off its mark on an arrow, and "AAPL – Apple" spelled out beneath the
+    the chart, beside its mark, and "AAPL – Apple" spelled out beneath the
     plot. Nothing is named without a highlight."""
     if not membership or not labels:
         return
@@ -935,13 +938,15 @@ def _name_marks(fig, payload, rows, membership, labels, xof, yof, t, names=True)
             members.append(r)
         if len(members) == int(labels):
             break
-    offsets = [(36, -34), (-36, -34), (36, 34), (-36, 34)]
+    # The ticker sits against its mark, no leader line; neighbours take turns at its corners
+    # (above right, above left, below right, below left) so two close names do not stack.
+    corners = [("left", "bottom"), ("right", "bottom"), ("left", "top"), ("right", "top")]
     for i, r in enumerate(members):
-        ax, ay = offsets[i % len(offsets)]
-        fig.add_annotation(x=xof(r), y=yof(r), text=f"<b>{r.get('TICKER')}</b>",
-                           showarrow=True, arrowhead=0, arrowwidth=1.4, arrowcolor=t["ink"],
-                           ax=ax, ay=ay, font=dict(size=10, color=t["ink"]),
-                           bgcolor=t["bg"], borderpad=1)
+        across, up = corners[i % len(corners)]
+        fig.add_annotation(x=xof(r), y=yof(r), text=f"<b>{r.get('TICKER')}</b>", showarrow=False,
+                           xanchor=across, yanchor=up, xshift=_NAME_GAP if across == "left" else -_NAME_GAP,
+                           yshift=_NAME_GAP if up == "bottom" else -_NAME_GAP,
+                           font=dict(size=10, color=t["ink"]), bgcolor=t["bg"], borderpad=1)
     if members and names:                # names=False: the tickers alone, more room for the plot
         fig.add_annotation(
             text=" · ".join(f"<b>{r.get('TICKER')}</b> · {_short_company(r.get('COMPANY'))}"
@@ -1154,7 +1159,8 @@ def change_scatter(payload, metric="ep_quant", filter=None, highlight=None,
     else:
         _trace(rows, emphasis=False)
 
-    fig.add_hline(y=0, line=dict(color=t["line"], width=1.1, dash="dash"))
+    # No move is the baseline every mark is read against: a solid line in the ink.
+    fig.add_hline(y=0, line=dict(color=t["ink"], width=1.5))
     _name_marks(fig, payload, rows, membership or (lambda r: True), labels,
                 lambda r: _value(r, level), lambda r: _value(r, change), t, names=names)
 
