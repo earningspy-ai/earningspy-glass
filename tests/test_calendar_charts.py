@@ -6,6 +6,8 @@ Offline, fixture-driven — no network. Charts return plotly Figures; assertions
 check they build (or raise) and that meaning is READ from the payload, never
 decided here.
 """
+import copy
+
 import plotly.graph_objects as go
 import pytest
 
@@ -461,3 +463,22 @@ def test_two_percentiles_split_at_the_industry_middle_with_each_corner_named():
 def test_the_calendar_treemap_draws_no_band_over_its_companies():
     trace = sample("calendar").plot("treemap").data[0]
     assert trace.tiling.pad == 0 and trace.marker.pad.t == 0
+
+
+def test_each_move_rides_in_its_measure_s_line_with_its_arrow(calendar_post):
+    from earningspy_glass.themes import EARNINGSPY
+    row = calendar_post["data"][0]
+    shown = _hover(calendar_post, row, ["ep_quant", "ep_quant_change"], EARNINGSPY.as_dict()).replace("&nbsp;", " ")
+    assert "ROE Δ:" not in shown and "move across the event" in shown
+    rise, fall = EARNINGSPY.diverging[-1][1], EARNINGSPY.diverging[0][1]
+    assert f"ROE: 32.8% <span style='opacity:.55'>12p</span> <span style='color:{rise}'>▲9</span>" in shown
+    assert f"<span style='color:{fall}'>▼2</span>" in shown
+    assert f"E/P Δ: +13.8</b><span style='opacity:.5;font-size:10px'> p</span> <span style='color:{rise}'>▲14</span>" in shown
+
+
+def test_a_rank_that_did_not_move_says_so(calendar_post):
+    payload = copy.deepcopy(calendar_post)
+    row = payload["data"][0]
+    row["ROE_QUANT_CHANGE"] = 0.2                        # rounds to no move
+    shown = _hover(payload, row, ["ep_quant"]).replace("&nbsp;", " ")
+    assert "ROE: 32.8% <span style='opacity:.55'>12p</span> ±0" in shown
