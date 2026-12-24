@@ -2776,7 +2776,7 @@ def dumbbell(payload, metrics=None, grouping=DEFAULT_GROUPING, theme="light",
             x=[after], y=[label], mode="markers",
             marker=dict(size=15,
                         color=t["muted"] if better is None else
-                        (t["accent"] if better else t["anchor"])),
+                        (t["accent"] if better else t["weak"] or t["anchor"])),
             hovertemplate=(f"{label} after: {after:.1f}"
                            f"<br>shift: {shifts[metric]:+.1f}<extra></extra>"),
         ))
@@ -2960,7 +2960,7 @@ def grade_card(payload, ticker=None, metrics=None, grouping=DEFAULT_GROUPING,
         grades.append(grade)
         values.append(oriented(pct, payload, metric) or 0)
         colors.append(t["muted"] if grade == "n.m." else
-                      (t["accent"] if grade in ("A+", "A", "B") else t["anchor"]))
+                      (t["accent"] if grade in ("A+", "A", "B") else t["weak"] or t["anchor"]))
         lab, v = labels[-1], values[-1]
         hovers.append(f"<b>{lab}</b><br>grade {grade}<br>oriented percentile {v:.0f}<extra></extra>"
                       if grade != "n.m." else f"<b>{lab}</b><br>not meaningful<extra></extra>")

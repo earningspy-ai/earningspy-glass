@@ -27,8 +27,8 @@ _FONT = re.compile(r"[A-Za-z0-9 ,\-]{1,160}")
 _NAME = re.compile(r"[a-z][a-z0-9_\-]{0,31}")
 # A picture goes into a figure as is, so only an image: an https address or an embedded image.
 _IMAGE = re.compile(r"(?:https://[^\s\"'<>]{1,2000}|data:image/(?:png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]{1,2000000})")
-_COLOURS = ("bg", "panel", "ink", "muted", "grid", "line", "accent", "anchor", "treemap_mid")
-_OPTIONAL_COLOURS = ("hover_bg", "hover_ink", "chip")
+_COLOURS = ("bg", "panel", "ink", "muted", "grid", "line", "accent", "anchor")
+_OPTIONAL_COLOURS = ("treemap_mid", "hover_bg", "hover_ink", "chip", "weak")
 DONUT_HUES = 7     # the charts read the donut palette by position, up to the seventh
 
 
@@ -47,11 +47,14 @@ class Theme:
         diverging: the same, for values either side of a middle.
         series: the colours of several companies or measures on one chart, the anchor's first.
         donut: seven or more colours for part-to-whole charts, read by position.
-        treemap_mid: the middle colour of the calendar treemap's scale.
+        treemap_mid: the middle colour of the calendar treemap's scale; None reads it one-sided,
+            on ``sequential``.
         title_font, body_font: font family lists, system fonts (nothing is loaded).
         bar_corner_radius: rounded bar ends, in pixels (0: square).
         title_weight: the title's font weight, 400 (regular) to 700 (bold).
         hover_bg, hover_ink: the hover label's ground and text (None: ``bg`` and ``ink``).
+        weak: a weak or worsened reading (a low grade, a standing that fell), beside ``accent``
+            for a strong one (None: ``anchor``).
         chip: the ground of the "sample data" chip at the top right, with ``ink`` text
             (None: the note goes in the title instead).
         company_logos: draw the logo of the company a chart is about, where the service sends
@@ -84,6 +87,7 @@ class Theme:
     hover_bg: str = None
     hover_ink: str = None
     chip: str = None
+    weak: str = None
     company_logos: bool = False
     brand_logo: str = None
 
@@ -213,9 +217,10 @@ EARNINGSPY = Theme(
     # Anchor first, as in every theme, so the company a chart centres on is the bordeaux mark.
     series=["#6a2638", "#192a3c", "#91a1ab", "#4a5a69", "#a79ccb", "#3e5278", "#c88a96", "#6f6aa3"],
     donut=["#192a3c", "#6a2638", "#91a1ab", "#a79ccb", "#4a5a69", "#c88a96", "#3e5278"],
-    treemap_mid="#91a1ab",
+    treemap_mid=None,
     title_font=_BRAND_FONT, body_font=_BRAND_FONT,
     title_weight=500, hover_bg="#192a3c", hover_ink="#f2f0e8", chip="#a79ccb", company_logos=True,
+    weak="#91a1ab",
 )
 
 BUILT_IN = {"light": LIGHT, "dark": DARK, "earningspy": EARNINGSPY}

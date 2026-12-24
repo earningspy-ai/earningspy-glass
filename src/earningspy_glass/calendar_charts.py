@@ -1176,12 +1176,17 @@ def treemap(payload, size="MARKET_CAP", color="ep_quant", filter=None,
         # Weak to strong from terracotta through grey to teal, so a low tile never
         # reads as a pale green; the grey sits at zero when the range crosses it,
         # else at its middle.
-        hues = t["donut"]
-        low, high = hues[6], hues[0]
-        if (_meta(payload, color) or {}).get("higher_is_better") is False:
-            low, high = high, low
-        mid = -cmin / (cmax - cmin) if cmin < 0 < cmax else 0.5
-        scale = [[0.0, low], [mid, t["treemap_mid"]], [1.0, high]]
+        lower_is_better = (_meta(payload, color) or {}).get("higher_is_better") is False
+        if t["treemap_mid"] is None:
+            # A theme without a middle reads the measure one-sided, weak to strong on its own scale.
+            scale = [[1 - p, c] for p, c in reversed(t["sequential"])] if lower_is_better else t["sequential"]
+        else:
+            hues = t["donut"]
+            low, high = hues[6], hues[0]
+            if lower_is_better:
+                low, high = high, low
+            mid = -cmin / (cmax - cmin) if cmin < 0 < cmax else 0.5
+            scale = [[0.0, low], [mid, t["treemap_mid"]], [1.0, high]]
 
     fig = go.Figure(go.Treemap(
         labels=[r.get("TICKER") for r in rows],

@@ -84,6 +84,8 @@ def test_the_charts_cannot_change_a_theme():
     ({"bar_corner_radius": True}, "bar_corner_radius is a whole number"),
     ({"colour": "#ffffff"}, "a theme has no colour"),
     ({"hover_bg": "navy"}, "hover_bg is a colour"),
+    ({"weak": "grey"}, "weak is a colour"),
+    ({"treemap_mid": "mid"}, "treemap_mid is a colour"),
     ({"chip": "#abcd"}, "chip is a colour"),
     ({"title_weight": 450}, "title_weight is 400, 500, 600 or 700"),
     ({"company_logos": "yes"}, "company_logos is True or False"),
@@ -163,3 +165,16 @@ def test_a_logo_that_is_not_an_image_address_is_left_off():
     payload = _with_logo(sample().payload, "anchor")
     next(p for p in payload["points"] if p["role"] == "anchor")["logo"] = "javascript:alert(1)"
     assert Peers(payload).plot("bar_pctile", theme="earningspy").layout.images == ()
+
+
+def test_a_theme_without_a_treemap_middle_reads_the_calendar_treemap_one_sided():
+    fig = sample("calendar").plot("treemap", theme="earningspy")
+    assert [list(stop) for stop in fig.data[0].marker.colorscale] == [list(s) for s in EARNINGSPY.sequential]
+    light = sample("calendar").plot("treemap")
+    assert len(light.data[0].marker.colorscale) == 3
+
+
+def test_a_weak_grade_takes_the_theme_s_weak_colour():
+    colours = set(sample().plot("grade_card", theme="earningspy").data[0].marker.color)
+    assert EARNINGSPY.anchor not in colours and EARNINGSPY.weak in colours
+    assert LIGHT.anchor in set(sample().plot("grade_card").data[0].marker.color)
