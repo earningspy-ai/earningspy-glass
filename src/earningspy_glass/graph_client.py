@@ -1410,6 +1410,33 @@ def _outcome_cells(block):
     return cells
 
 
+def _signed(value):
+    """A served change as a signed percent behind its arrow: ▲ a rise, ▼ a fall, ± none as shown."""
+    shown = format_value(value, "percent_signed")
+    if value is None or shown == "n.m.":
+        return shown
+    digits = shown.lstrip("+-").rstrip("%")
+    if float(digits.replace(",", "")) == 0:
+        return f"±{digits}%"
+    return ("▲" if shown.startswith("+") else "▼") + shown
+
+
+# An arrowed change in a packed block ("▲+12.3%"), coloured after padding.
+_ARROWED = re.compile(r"([▲▼±])([^&<\s]+)")
+
+
+def _paint_arrows(text, t):
+    """Colour each arrowed change: a rise and a fall at the theme's two ends, none quiet."""
+    if t is None:
+        return text
+    rise, fall = t["diverging"][-1][1], t["diverging"][0][1]
+
+    def paint(match):
+        colour = {"▲": rise, "▼": fall}.get(match.group(1), t["muted"])
+        return f"<span style='color:{colour}'>{match.group(0)}</span>"
+    return _ARROWED.sub(paint, text)
+
+
 def _change_cells(block, compact):
     """Cells for the changes block: each change as a signed percent, in a fixed order.
 
@@ -1417,12 +1444,11 @@ def _change_cells(block, compact):
     as n.m.; a change column this client has no label for still shows, under its
     own name, on the full view.
     """
-    cells = [f"{label}: {format_value(block[name], 'percent_signed')}"
+    cells = [f"{label}: {_signed(block[name])}"
              for name, label in _CHANGE_LABELS.items()
              if name in block and (not compact or name in _COMPACT_CHANGES)]
     if not compact:
-        cells += [f"{name[:-len('_CHANGE')].replace('_', ' ')}: "
-                  f"{format_value(value, 'percent_signed')}"
+        cells += [f"{name[:-len('_CHANGE')].replace('_', ' ')}: {_signed(value)}"
                   for name, value in block.items() if name not in _CHANGE_LABELS]
     return cells
 
@@ -1468,7 +1494,7 @@ def _two_column(cells, columns=2):
 
 
 def _hover(payload, point, metrics=(), grouping=DEFAULT_GROUPING,
-           view="compact", changes=False):
+           view="compact", changes=False, t=None):
     """Everything known about one company, not just what the chart encodes.
 
     A scatter positions four measures; the payload carries twenty-odd more plus
@@ -1576,7 +1602,8 @@ def _hover(payload, point, metrics=(), grouping=DEFAULT_GROUPING,
     for heading, cells in blocks:
         # Name each block, so a reader knows which group the pNN token on a row ranks against.
         lines.append(f"<span style='font-size:10.5px;opacity:.55'>{heading}</span>")
-        lines.append(_two_column(cells, columns))
+        packed = _two_column(cells, columns)
+        lines.append(_paint_arrows(packed, t) if heading == CHANGES_HEADING else packed)
 
     # The key for every mark this tooltip shows ("*" computed pre event, …), at the bottom.
     if keys:
@@ -1947,7 +1974,7 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
             y=[_xy(p)[1] for p, _ in members],
             mode="markers", marker=marker,
             hovertext=[_hover(payload, p, [x, y, size, color], grouping,
-                              view=view, changes=changes) for p, _ in members],
+                              view=view, changes=changes, t=t) for p, _ in members],
             hovertemplate="%{hovertext}", showlegend=False,
         ))
 
@@ -1975,7 +2002,7 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
                 opacity=0.86,
             ),
             hovertext=[_hover(payload, p, [x, y, size, color], grouping,
-                              view=view, changes=changes) for p, _ in stale],
+                              view=view, changes=changes, t=t) for p, _ in stale],
             hovertemplate="%{hovertext}", showlegend=False,
         ))
 
@@ -2003,7 +2030,7 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
             textfont=dict(color=t["ink"], size=12, family=t["body_font"]),
             marker=amarker,
             hovertext=[_hover(payload, p, [x, y, size, color], grouping,
-                              view=view, changes=changes) for p, _ in anchor],
+                              view=view, changes=changes, t=t) for p, _ in anchor],
             hovertemplate="%{hovertext}", showlegend=False,
         ))
 
@@ -2197,7 +2224,7 @@ def treemap(payload, size="market_cap", color=None, grouping=DEFAULT_GROUPING,
               for p in rows],
         textinfo="label+text",
         textfont=dict(family=t["body_font"], size=12),
-        hovertemplate=[_hover(payload, p, [size, color], grouping, view, changes)
+        hovertemplate=[_hover(payload, p, [size, color], grouping, view, changes, t=t)
                        for p in rows],
     ))
     _layout(fig, t, title or f"{_label(payload, size)} map",
@@ -2273,7 +2300,7 @@ def bar(payload, metric="roic", top=20, tickers=None, grouping=DEFAULT_GROUPING,
         text=[format_value(v, _fmt(payload, metric)) for v in values],
         textposition="outside",
         textfont=dict(size=11, color=t["muted"]),
-        hovertemplate=[_hover(payload, p, [metric], grouping, view, changes) for p in rows],
+        hovertemplate=[_hover(payload, p, [metric], grouping, view, changes, t=t) for p in rows],
     ))
     if group_of:
         # Each group named at the right edge of its block, a hairline between blocks.
@@ -2346,7 +2373,7 @@ def bar_signed(payload, metrics=("sortino", "starr"), tickers=None,
                                     else "" for p in rows],
                              fgcolor=t["bg"], size=4),
             ),
-            hovertemplate=[_hover(payload, p, [metric], grouping, view, changes) for p in rows],
+            hovertemplate=[_hover(payload, p, [metric], grouping, view, changes, t=t) for p in rows],
         ))
 
     fig.add_vline(x=0, line=dict(color=t["line"], width=1.2))

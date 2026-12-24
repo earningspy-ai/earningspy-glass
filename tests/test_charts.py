@@ -424,10 +424,22 @@ class TestHoverViews:
         compact = self._text(payload, point, changes=True)
         full = self._text(payload, point, view="all", changes=True)
         assert "What the report changed" in compact
-        assert "EPS: +5.4%" in compact and "Fwd P/E: -12.0%" in compact
+        assert "EPS: ▲+5.4%" in compact and "Fwd P/E: ▼-12.0%" in compact
         assert "ROIC: n.m." in compact                      # carried, not computable
-        assert "Beta: +2.0%" not in compact and "Beta: +2.0%" in full
+        assert "Beta: ▲+2.0%" not in compact and "Beta: ▲+2.0%" in full
         assert "What the report changed" not in self._text(payload, point)
+
+    def test_each_change_is_coloured_by_its_direction(self, payload):
+        from earningspy_glass.graph_client import _hover
+        from earningspy_glass.themes import EARNINGSPY
+        t = EARNINGSPY.as_dict()
+        shown = _hover(payload, self._point(payload), changes=True, t=t)
+        assert f"<span style='color:{t['diverging'][-1][1]}'>▲+5.4%</span>" in shown
+        assert f"<span style='color:{t['diverging'][0][1]}'>▼-12.0%</span>" in shown
+
+    def test_a_change_that_rounds_to_nothing_says_so(self):
+        from earningspy_glass.graph_client import _signed
+        assert (_signed(-0.0004), _signed(0.054), _signed(None)) == ("±0.0%", "▲+5.4%", "n.m.")
 
     def test_changes_need_a_company_that_has_reported(self, payload):
         from earningspy_glass.graph_client import hover_options
