@@ -41,6 +41,15 @@ class TestScatter:
         assert fig.layout.yaxis.tickformat == ".0%"
         assert [t.marker.symbol for t in fig.data] == ["triangle-up", "triangle-down", "circle"]
 
+    def test_no_trade_steps_back_in_the_theme_s_grey_and_an_unstated_action_is_hollow(self, signals):
+        payload = copy.deepcopy(signals.payload)
+        drawn = next(r for r in payload["data"] if r.get("CAR_30_CAL") is not None and r.get("GOLD_CONVICTION") is not None)
+        drawn["HOUSE_ACTION"] = None
+        fig = Signals(payload).plot("scatter", theme="earningspy")
+        by_name = {t.name.split(" · ")[0]: t.marker for t in fig.data}
+        assert by_name["NO TRADE"].color == "#91a1ab" and by_name["NO TRADE"].symbol == "circle"
+        assert [m.symbol for name, m in by_name.items() if name not in ("BUY", "SELL", "NO TRADE")] == ["circle-open"]
+
     def test_a_column_that_is_not_an_action_draws_circles(self, signals):
         fig = signals.plot("scatter", x="SILVER_PCTL", y="CAR_30_CAL", color="SCORE_GENERATION")
         assert {t.marker.symbol for t in fig.data} == {"circle"}

@@ -303,7 +303,9 @@ def _hue(t, column, value, order):
     if value is None:
         return t["line"]
     if column in _ACTION_COLUMNS and value in ACTIONS:
-        return {"BUY": t["diverging"][-1][1], "SELL": t["diverging"][0][1], "NO_TRADE": t["muted"]}[value]
+        # No trade steps back: the theme's quiet grey where it has one, else the muted ink.
+        return {"BUY": t["diverging"][-1][1], "SELL": t["diverging"][0][1],
+                "NO_TRADE": t["weak"] or t["muted"]}[value]
     return t["donut"][order.index(value) % len(t["donut"])]
 
 
@@ -312,6 +314,9 @@ _ACTION_SHAPE = {"BUY": "triangle-up", "SELL": "triangle-down", "NO_TRADE": "cir
 
 
 def _shape(column, value, open_=False):
+    # An action the service did not state is a hollow circle: missing, never mistaken for no trade.
+    if column in _ACTION_COLUMNS and value is None:
+        return "circle-open"
     shape = _ACTION_SHAPE.get(value, "circle") if column in _ACTION_COLUMNS else "circle"
     return shape + ("-open" if open_ else "")
 
