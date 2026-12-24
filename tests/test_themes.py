@@ -194,3 +194,13 @@ def test_a_dumbbell_carries_its_logo_as_a_watermark_too():
     payload["delta"] = {"anchor": row(payload["points"][0]), "points": [row(p) for p in payload["points"][1:]]}
     behind = Peers(payload).plot("dumbbell", theme="earningspy").layout.images[0]
     assert (behind.layer, behind.xanchor, behind.opacity) == ("below", "left", 0.1)
+
+
+def test_a_grade_card_carries_its_logo_as_a_watermark_on_the_right():
+    behind = Peers(_with_logo(sample().payload, "anchor")).plot("grade_card", theme="earningspy").layout.images[0]
+    assert (behind.layer, behind.xanchor, behind.opacity) == ("below", "right", 0.1)
+
+
+def test_a_treemap_signs_its_logo_under_the_tiles_not_over_them():
+    under = Peers(_with_logo(sample().payload, "anchor")).plot("treemap", theme="earningspy").layout.images[0]
+    assert (under.xanchor, under.yanchor) == ("right", "top") and under.y < 0

@@ -352,18 +352,23 @@ def _layout(fig, t, title, subtitle=None, height=620):
 LOGO_PX = 36             # a logo's height at the top right of a chart, in pixels
 WATERMARK_PX = 120       # its height behind a scatter's points
 WATERMARK_OPACITY = 0.1  # faint, so it marks the scatter without competing with the points
-# The charts whose plot is open ground: the logo sits behind their points rather than above them.
-WATERMARK_KINDS = frozenset({"scatter", "shift_scatter", "change_scatter", "dumbbell"})
+# The charts whose plot is open ground: the logo sits faintly behind their marks, at the side the
+# marks leave clearest (a grade card's bars start at the left, so its logo goes to the right).
+WATERMARK_SIDE = {"scatter": "left", "shift_scatter": "left", "change_scatter": "left", "dumbbell": "left",
+                  "grade_card": "right"}
+# The charts whose tiles fill the plot to its top edge and have no axis below: the logo signs off
+# under them instead, in the bottom margin.
+FOOTER_KINDS = frozenset({"treemap"})
 
 
 def logo(fig, source, theme="light", kind=None):
     """``fig`` with ``source`` as its logo, where the theme draws logos.
 
     ``source`` is the picture the service sent for the company a chart is about (or None);
-    a chart about a whole window passes None and gets the theme's ``brand_logo``. On a scatter
-    (``kind``) the logo is a faint watermark behind the points, at the left of the plot; on any
-    other chart it sits small at the top right. A logo that is not an https address or an
-    embedded image is left off: it is decoration, never data.
+    a chart about a whole window passes None and gets the theme's ``brand_logo``. On a scatter or a
+    grade card (``kind``) the logo is a faint watermark behind the marks; under a treemap it sits small
+    at the bottom right; on any other chart it sits small at the top right. A logo that is not an
+    https address or an embedded image is left off: it is decoration, never data.
     """
     t = _themes.resolve(theme)
     picture = source if t.company_logos and source else t.brand_logo
@@ -373,10 +378,15 @@ def logo(fig, source, theme="light", kind=None):
     margin = fig.layout.margin
     plot_height = max(height - (margin.t or 0) - (margin.b or 0), 1)
     # Plotly centres a picture in its box, so the box is kept narrow to hold the logo at its edge.
-    if kind in WATERMARK_KINDS:
-        fig.add_layout_image(source=picture, xref="paper", yref="paper", x=0.02, y=0.97, xanchor="left",
-                             yanchor="top", sizex=0.14, sizey=WATERMARK_PX / plot_height, sizing="contain",
-                             opacity=WATERMARK_OPACITY, layer="below")
+    side = WATERMARK_SIDE.get(kind)
+    if side:
+        fig.add_layout_image(source=picture, xref="paper", yref="paper", x=0.02 if side == "left" else 0.98,
+                             y=0.97, xanchor=side, yanchor="top", sizex=0.14, sizey=WATERMARK_PX / plot_height,
+                             sizing="contain", opacity=WATERMARK_OPACITY, layer="below")
+    elif kind in FOOTER_KINDS:
+        fig.add_layout_image(source=picture, xref="paper", yref="paper", x=1, y=-12 / plot_height, xanchor="right",
+                             yanchor="top", sizex=0.05, sizey=LOGO_PX / plot_height, sizing="contain",
+                             layer="above")
     else:
         fig.add_layout_image(source=picture, xref="paper", yref="paper", x=1, y=1, xanchor="right",
                              yanchor="bottom", sizex=0.05, sizey=LOGO_PX / plot_height, sizing="contain",
