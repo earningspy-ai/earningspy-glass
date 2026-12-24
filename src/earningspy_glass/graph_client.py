@@ -1987,17 +1987,21 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
     # continuous hover surfaces at most, never one-per-point.
     peer = groups["peer"]
 
+    # Where the theme focuses the anchor, the peers step back: grey, ringed in the ground.
+    focus = t["anchor_focus"]
+    _peer_look = (dict(line=dict(width=2, color=t["bg"]), opacity=0.7) if focus
+                  else dict(line=dict(width=0.7, color=t["line"]), opacity=0.86))
+
     def _peer_trace(members, colored):
         if not members:
             return
-        marker = dict(size=[s for _, s in members],
-                      line=dict(width=0.7, color=t["line"]), opacity=0.86)
+        marker = dict(size=[s for _, s in members], **_peer_look)
         if colored:
             marker.update(
                 color=[(p.get("values") or {}).get(color) for p, _ in members],
                 colorscale=scale, cmin=cmin, cmax=cmax)
         else:
-            marker["color"] = t["accent"]
+            marker["color"] = t["line"] if focus else t["accent"]
         fig.add_trace(go.Scatter(
             x=[_xy(p)[0] for p, _ in members],
             y=[_xy(p)[1] for p, _ in members],
@@ -2035,20 +2039,22 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
             hovertemplate="%{hovertext}", showlegend=False,
         ))
 
-    # The anchor: identical to any peer marker — same colour-ramp value, same
-    # size, same border — so it reads truthfully on the colour scale and in the
-    # crowd. It is identified ONLY by its ticker label above it (in the anchor
-    # colour), never by recolouring or enlarging the mark.
+    # The anchor: the same size as any peer, and on a colour scale the same colour-ramp value,
+    # so it reads truthfully on the scale and in the crowd. By default only its ticker label
+    # picks it out; a theme that focuses the anchor fills it in the anchor colour, or rings it
+    # in that colour when the fill belongs to the scale.
     anchor = groups["anchor"]
     if anchor:
         avals = [(p.get("values") or {}).get(color) for p, _ in anchor] \
             if color_values else []
-        amarker = dict(size=[s for _, s in anchor],
-                       line=dict(width=0.7, color=t["line"]), opacity=0.86)
-        if avals and all(v is not None for v in avals):
+        amarker = dict(size=[s for _, s in anchor], **_peer_look)
+        on_scale = bool(avals) and all(v is not None for v in avals)
+        if on_scale:
             amarker.update(color=avals, colorscale=scale, cmin=cmin, cmax=cmax)
         else:
-            amarker["color"] = t["accent"]
+            amarker["color"] = t["anchor"] if focus else t["accent"]
+        if focus:
+            amarker.update(opacity=1, line=dict(width=3, color=t["anchor"] if on_scale else t["bg"]))
         fig.add_trace(go.Scatter(
             x=[_xy(p)[0] for p, _ in anchor], y=[_xy(p)[1] for p, _ in anchor],
             mode="markers+text",
@@ -2056,7 +2062,8 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
             # — so the anchor's ticker reads as the label, not another red mark.
             text=[f"<b>{_tagged(p, [x, y])}</b>" for p, _ in anchor],
             textposition="top center",
-            textfont=dict(color=t["ink"], size=12, family=t["body_font"]),
+            textfont=dict(color=t["anchor"] if focus else t["ink"], size=14 if focus else 12,
+                          family=t["body_font"]),
             marker=amarker,
             hovertext=[_hover(payload, p, [x, y, size, color], grouping,
                               view=view, changes=changes, t=t) for p, _ in anchor],

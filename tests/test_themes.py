@@ -89,6 +89,7 @@ def test_the_charts_cannot_change_a_theme():
     ({"chip": "#abcd"}, "chip is a colour"),
     ({"title_weight": 450}, "title_weight is 400, 500, 600 or 700"),
     ({"company_logos": "yes"}, "company_logos is True or False"),
+    ({"anchor_focus": 1}, "anchor_focus is True or False"),
     ({"brand_logo": "http://example.com/logo.png"}, "brand_logo is an https:// address"),
     ({"brand_logo": "javascript:alert(1)"}, "brand_logo is an https:// address"),
     ({"brand_logo": "data:text/html;base64,PGI+"}, "brand_logo is an https:// address"),
@@ -218,3 +219,18 @@ def test_a_radar_s_logo_sits_beside_the_circle():
     for fig in (timeline.radar(theme="earningspy"), peers.plot("radar", theme="earningspy")):
         beside = fig.layout.images[0]
         assert (beside.layer, beside.xanchor, beside.yanchor, beside.y) == ("below", "left", "middle", 0.5)
+
+
+def test_the_earningspy_scatter_picks_out_its_anchor_in_bordeaux_and_its_peers_in_grey():
+    fig = sample().plot("scatter", x="pe", y="roic", theme="earningspy")
+    anchor = next(tr for tr in fig.data if tr.mode == "markers+text" and tr.marker.opacity == 1)
+    assert anchor.marker.color == EARNINGSPY.anchor and anchor.textfont.color == EARNINGSPY.anchor
+    assert EARNINGSPY.line in {tr.marker.color for tr in fig.data if tr.mode == "markers"}
+    light = sample().plot("scatter", x="pe", y="roic")
+    assert LIGHT.anchor not in {tr.marker.color for tr in light.data if isinstance(tr.marker.color, str)}
+
+
+def test_on_a_colour_scale_the_anchor_keeps_its_scale_colour_and_is_ringed_in_bordeaux():
+    fig = sample().plot("scatter", x="pe", y="roic", color="roe", theme="earningspy")
+    anchor = next(tr for tr in fig.data if tr.mode == "markers+text" and tr.marker.opacity == 1)
+    assert not isinstance(anchor.marker.color, str) and anchor.marker.line.color == EARNINGSPY.anchor

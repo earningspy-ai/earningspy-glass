@@ -61,6 +61,9 @@ class Theme:
             one: the anchor on a peers chart, the company on a timeline.
         brand_logo: a logo for the charts about a whole window (calendar, signals, sheet): an
             ``https://`` address or a ``data:image/...;base64,`` image. None: no logo.
+        anchor_focus: on a peers scatter, draw the anchor's own bubble in ``anchor`` (ringed in it
+            when the bubbles are coloured by a measure) and its peers in ``line``. False: the anchor's
+            bubble looks like any peer's and only its label picks it out.
 
     Raises:
         ChartError: a field is missing, or not in the form above.
@@ -90,6 +93,7 @@ class Theme:
     weak: str = None
     company_logos: bool = False
     brand_logo: str = None
+    anchor_focus: bool = False
 
     def __post_init__(self):
         if not isinstance(self.name, str) or not _NAME.fullmatch(self.name):
@@ -114,8 +118,9 @@ class Theme:
         weight = self.title_weight
         if isinstance(weight, bool) or weight not in (400, 500, 600, 700):
             raise ChartError(f"title_weight is 400, 500, 600 or 700: got {weight!r}.")
-        if not isinstance(self.company_logos, bool):
-            raise ChartError(f"company_logos is True or False: got {self.company_logos!r}.")
+        for field in ("company_logos", "anchor_focus"):
+            if not isinstance(getattr(self, field), bool):
+                raise ChartError(f"{field} is True or False: got {getattr(self, field)!r}.")
         if self.brand_logo is not None and not image(self.brand_logo):
             raise ChartError("brand_logo is an https:// address or a data:image/...;base64, image "
                              "(png, jpeg, webp or svg+xml).")
@@ -220,7 +225,7 @@ EARNINGSPY = Theme(
     treemap_mid=None,
     title_font=_BRAND_FONT, body_font=_BRAND_FONT,
     title_weight=500, hover_bg="#192a3c", hover_ink="#f2f0e8", chip="#a79ccb", company_logos=True,
-    weak="#91a1ab",
+    weak="#91a1ab", anchor_focus=True,
 )
 
 BUILT_IN = {"light": LIGHT, "dark": DARK, "earningspy": EARNINGSPY}
