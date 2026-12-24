@@ -82,7 +82,7 @@ def mark(fig, payload, theme="light"):
     note = "SAMPLE DATA, invented companies"
     chip = resolve(theme).chip
     if chip:
-        # Above the logo's place, so the two never cover each other.
+        # Above the top-right logo's place, so the two never cover each other.
         fig.add_annotation(text=f"<b>{note}</b>", xref="paper", yref="paper", x=1, y=1, xanchor="right",
                            yanchor="bottom", yshift=LOGO_PX + 8, showarrow=False, bgcolor=chip, borderpad=5,
                            font=dict(size=11, color=resolve(theme).ink))

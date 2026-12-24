@@ -178,3 +178,11 @@ def test_a_weak_grade_takes_the_theme_s_weak_colour():
     colours = set(sample().plot("grade_card", theme="earningspy").data[0].marker.color)
     assert EARNINGSPY.anchor not in colours and EARNINGSPY.weak in colours
     assert LIGHT.anchor in set(sample().plot("grade_card").data[0].marker.color)
+
+
+def test_a_scatter_carries_its_logo_as_a_watermark_behind_the_points():
+    peers = Peers(_with_logo(sample().payload, "anchor"))
+    behind = peers.plot("scatter", x="pe", y="roic", theme="earningspy").layout.images[0]
+    assert (behind.layer, behind.xanchor, behind.opacity) == ("below", "left", 0.1)
+    corner = peers.plot("bar_pctile", theme="earningspy").layout.images[0]
+    assert (corner.layer, corner.xanchor, corner.yanchor) == ("above", "right", "bottom")

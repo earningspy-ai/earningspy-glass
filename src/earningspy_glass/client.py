@@ -146,7 +146,7 @@ class Peers:
         it, not a quietly wrong chart. See :func:`earningspy_glass.plot`.
         """
         theme = kwargs.get("theme", "light")
-        fig = logo(mark(plot(self.payload, kind, **kwargs), self.payload, theme), anchor_logo(self.payload), theme)
+        fig = logo(mark(plot(self.payload, kind, **kwargs), self.payload, theme), anchor_logo(self.payload), theme, kind)
         return stamp(fig, self.payload, kind, kwargs, **self._request) if self._request else fig
 
     def __repr__(self):
@@ -199,7 +199,7 @@ class Calendar:
         options, a filter as data), so EarningSpy Studio can render it.
         """
         theme = kwargs.get("theme", "light")
-        fig = logo(mark(plot_calendar(self.payload, kind, **kwargs), self.payload, theme), None, theme)
+        fig = logo(mark(plot_calendar(self.payload, kind, **kwargs), self.payload, theme), None, theme, kind)
         return stamp_calendar(fig, self.payload, kind, kwargs)
 
     def __repr__(self):
@@ -380,7 +380,7 @@ class _Rows:
         the rows served. See :func:`earningspy_glass.signals_charts.plot`.
         """
         theme = kwargs.get("theme", "light")
-        return logo(mark(_signals.plot(self.payload, kind, **kwargs), self.payload, theme), None, theme)
+        return logo(mark(_signals.plot(self.payload, kind, **kwargs), self.payload, theme), None, theme, kind)
 
     def __repr__(self):
         p = self.payload
