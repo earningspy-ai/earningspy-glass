@@ -186,3 +186,11 @@ def test_a_scatter_carries_its_logo_as_a_watermark_behind_the_points():
     assert (behind.layer, behind.xanchor, behind.opacity) == ("below", "left", 0.1)
     corner = peers.plot("bar_pctile", theme="earningspy").layout.images[0]
     assert (corner.layer, corner.xanchor, corner.yanchor) == ("above", "right", "bottom")
+
+
+def test_a_dumbbell_carries_its_logo_as_a_watermark_too():
+    payload = _with_logo(sample().payload, "anchor")
+    row = lambda p: {"ticker": p["ticker"], "percentile_delta": {"industry": {"roic": 5.0}}}   # noqa: E731
+    payload["delta"] = {"anchor": row(payload["points"][0]), "points": [row(p) for p in payload["points"][1:]]}
+    behind = Peers(payload).plot("dumbbell", theme="earningspy").layout.images[0]
+    assert (behind.layer, behind.xanchor, behind.opacity) == ("below", "left", 0.1)

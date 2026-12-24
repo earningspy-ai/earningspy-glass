@@ -353,7 +353,7 @@ LOGO_PX = 36             # a logo's height at the top right of a chart, in pixel
 WATERMARK_PX = 120       # its height behind a scatter's points
 WATERMARK_OPACITY = 0.1  # faint, so it marks the scatter without competing with the points
 # The charts whose plot is open ground: the logo sits behind their points rather than above them.
-WATERMARK_KINDS = frozenset({"scatter", "shift_scatter", "change_scatter"})
+WATERMARK_KINDS = frozenset({"scatter", "shift_scatter", "change_scatter", "dumbbell"})
 
 
 def logo(fig, source, theme="light", kind=None):
