@@ -827,12 +827,26 @@ def scatter(payload, x="ep_quant", y="roic_quant", size="MARKET_CAP",
 
     _name_marks(fig, payload, usable, membership or (lambda r: True), labels,
                 lambda r: _pos(payload, r, x), lambda r: _pos(payload, r, y), t, names=names)
+    if _is_percentile_key(x) and _is_percentile_key(y):
+        _quadrants(fig, payload, x, y, t)
     _layout(fig, t, title or f"{_short(payload, y)} vs {_short(payload, x)}",
             _subtitle(payload, len(usable), dropped, filter, highlight_label,
                       note=_scale_note(payload, x, y, also=(color,), rows=usable)))
     fig.update_xaxes(title=_axis_title(payload, x), range=[0, 100])
     fig.update_yaxes(title=_axis_title(payload, y), range=[0, 100])
     return fig
+
+
+def _quadrants(fig, payload, x, y, t):
+    """Split two industry percentiles at the industry middle (p50 on both), each corner named."""
+    fig.add_vline(x=50, line=dict(color=t["line"], width=1, dash="6px,4px"))
+    fig.add_hline(y=50, line=dict(color=t["line"], width=1, dash="6px,4px"))
+    sx, sy = _short(payload, x).upper(), _short(payload, y).upper()
+    for cx, cy, wx, wy in ((0, 1, "LOW", "HIGH"), (1, 1, "HIGH", "HIGH"), (0, 0, "LOW", "LOW"), (1, 0, "HIGH", "LOW")):
+        fig.add_annotation(text=f"{wx} {sx} · {wy} {sy}", xref="paper", yref="paper", x=cx, y=cy,
+                           xanchor="left" if cx == 0 else "right", yanchor="top" if cy else "bottom",
+                           xshift=8 if cx == 0 else -8, yshift=-6 if cy else 6, showarrow=False,
+                           font=dict(size=10.5, color=t["muted"]))
 
 
 _COMPANY_SUFFIX = re.compile(
@@ -1195,7 +1209,7 @@ def treemap(payload, size="MARKET_CAP", color="ep_quant", filter=None,
         marker=dict(
             colors=values if color else None,
             colorscale=scale if color else None,
-            cmin=cmin, cmax=cmax,
+            cmin=cmin, cmax=cmax, pad=dict(t=0, l=0, r=0, b=0),
             line=dict(width=1.2, color=t["bg"]),
             colorbar=dict(
                 title=dict(text=_bar_title(payload, color)
@@ -1210,6 +1224,8 @@ def treemap(payload, size="MARKET_CAP", color="ep_quant", filter=None,
         textinfo="label+text",
         textfont=dict(family=t["body_font"], size=12),
         hovertemplate=[_hover(payload, r, [size, color]) for r in rows],
+        # No padding around the root, or its tile shows as a dark band over the companies.
+        tiling=dict(pad=0),
     ))
     if not color:
         colour = ""

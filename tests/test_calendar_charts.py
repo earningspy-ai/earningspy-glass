@@ -9,7 +9,7 @@ decided here.
 import plotly.graph_objects as go
 import pytest
 
-from earningspy_glass import ChartError, Filter, describe_calendar, plot_calendar
+from earningspy_glass import ChartError, Filter, describe_calendar, plot_calendar, sample
 from earningspy_glass.calendar_charts import (
     bar_pctile,
     bar_signed,
@@ -448,3 +448,16 @@ class TestFormat:
         assert format_value(1360000000, "currency") == "$1.36B"
         assert format_value(-2300000000, "currency") == "-$2.30B"
         assert format_value(1580000, "count") == "1.58M"
+
+
+def test_two_percentiles_split_at_the_industry_middle_with_each_corner_named():
+    fig = sample("calendar").plot("scatter", x="ep_quant", y="roic_quant")
+    lines = {(sh.x0, sh.y0) for sh in fig.layout.shapes}
+    assert any(x == 50 for x, _ in lines) and any(y == 50 for _, y in lines)
+    corners = {a.text for a in fig.layout.annotations if " E/P · " in (a.text or "")}
+    assert corners == {"HIGH E/P · HIGH ROIC", "LOW E/P · HIGH ROIC", "HIGH E/P · LOW ROIC", "LOW E/P · LOW ROIC"}
+
+
+def test_the_calendar_treemap_draws_no_band_over_its_companies():
+    trace = sample("calendar").plot("treemap").data[0]
+    assert trace.tiling.pad == 0 and trace.marker.pad.t == 0
