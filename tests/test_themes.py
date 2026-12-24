@@ -234,3 +234,10 @@ def test_on_a_colour_scale_the_anchor_keeps_its_scale_colour_and_is_ringed_in_bo
     fig = sample().plot("scatter", x="pe", y="roic", color="roe", theme="earningspy")
     anchor = next(tr for tr in fig.data if tr.mode == "markers+text" and tr.marker.opacity == 1)
     assert not isinstance(anchor.marker.color, str) and anchor.marker.line.color == EARNINGSPY.anchor
+
+
+def test_the_sample_chip_sits_on_the_title_s_row_above_the_subtitle():
+    fig = sample("calendar").plot("scatter", theme="earningspy")
+    chip = next(a for a in fig.layout.annotations if "SAMPLE DATA" in (a.text or ""))
+    plot_height = fig.layout.height - fig.layout.margin.t - fig.layout.margin.b
+    assert chip.yanchor == "top" and round((chip.y - 1) * plot_height) == fig.layout.margin.t - 8
