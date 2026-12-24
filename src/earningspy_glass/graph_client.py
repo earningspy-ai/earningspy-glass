@@ -2007,6 +2007,13 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
             hovertemplate="%{hovertext}", showlegend=False,
         ))
 
+    # A label sits above its bubble, not over it: an invisible mark of the bubble's size
+    # pushes the text clear of the edge.
+    drawn_size = {id(p): sz for members in groups.values() for p, sz in members}
+
+    def _room(points):
+        return dict(size=[drawn_size.get(id(p), 8) for p in points], opacity=0)
+
     # Named peers: the closest in size among those plotted, or exactly `tickers`.
     focus_ticker = anchor_ticker or (payload.get("request") or {}).get("anchor_ticker")
     named = []
@@ -2016,7 +2023,7 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
         if named:
             fig.add_trace(go.Scatter(
                 x=[_xy(p)[0] for p in named], y=[_xy(p)[1] for p in named],
-                mode="text", text=[_tagged(p, [x, y]) for p in named],
+                mode="markers+text", text=[_tagged(p, [x, y]) for p in named], marker=_room(named),
                 textposition="top center",
                 textfont=dict(color=t["muted"], size=11, family=t["body_font"]),
                 hoverinfo="skip", showlegend=False,
@@ -2033,7 +2040,7 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
         if points_out:
             fig.add_trace(go.Scatter(
                 x=[_xy(p)[0] for p in points_out], y=[_xy(p)[1] for p in points_out],
-                mode="text", text=[_tagged(p, [x, y]) for p in points_out],
+                mode="markers+text", text=[_tagged(p, [x, y]) for p in points_out], marker=_room(points_out),
                 textposition="top center",
                 textfont=dict(color=t["muted"], size=9.5, family=t["body_font"]),
                 hoverinfo="skip", showlegend=False,

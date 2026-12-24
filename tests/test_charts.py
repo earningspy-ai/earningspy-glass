@@ -590,3 +590,10 @@ class TestRadarSaysWhatItCannotDraw:
         text = fig.layout.title.text
         assert f"{peer['ticker']} not ranked on P/E (non-positive earnings)" in text
         assert "at the centre" in text
+
+
+def test_a_peer_s_label_sits_clear_of_its_bubble():
+    from earningspy_glass import sample
+    fig = sample().plot("scatter", x="ep", y="roic")
+    labels = [t for t in fig.data if t.mode == "markers+text" and t.hoverinfo == "skip"]
+    assert labels and all(t.marker.opacity == 0 and min(t.marker.size) > 0 for t in labels)
