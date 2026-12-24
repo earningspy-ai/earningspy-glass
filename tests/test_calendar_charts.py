@@ -482,3 +482,10 @@ def test_a_rank_that_did_not_move_says_so(calendar_post):
     row["ROE_QUANT_CHANGE"] = 0.2                        # rounds to no move
     shown = _hover(payload, row, ["ep_quant"]).replace("&nbsp;", " ")
     assert "ROE: 32.8% <span style='opacity:.55'>12p</span> ±0" in shown
+
+
+def test_the_donut_centre_is_large_for_a_count_and_steps_down_for_a_total():
+    def centre(fig):
+        return next(a.text for a in fig.layout.annotations if "font-size:13px" in (a.text or ""))
+    assert "font-size:52px" in centre(sample("calendar").plot("donut"))
+    assert "font-size:36px" in centre(sample("calendar").plot("donut", size="MARKET_CAP"))

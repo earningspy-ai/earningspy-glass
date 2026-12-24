@@ -1526,11 +1526,13 @@ def donut(payload, mode="sector", filter=None, size=None, theme="light", title=N
         hovertemplate=hovertemplate, opacity=0.95,
     ))
 
-    # The centre number — the signature of a good donut, and the first thing read.
+    # The centre number — the signature of a good donut, and the first thing read. Large for a
+    # count; a total ("851.20B") steps down so it stays inside the hole on a narrow chart.
+    big = 52 if len(centre_big) <= 4 else 36
     fig.add_annotation(
-        text=(f"<span style='font-family:{t['body_font']};font-size:26px;"
+        text=(f"<span style='font-family:{t['body_font']};font-size:{big}px;"
               f"color:{t['ink']}'>{centre_big}</span><br>"
-              f"<span style='font-size:11px;color:{t['muted']}'>{centre_small}</span>"),
+              f"<span style='font-size:13px;color:{t['muted']}'>{centre_small}</span>"),
         showarrow=False, x=0.5, y=0.5, xref="paper", yref="paper",
         align="center",
     )
