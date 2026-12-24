@@ -352,10 +352,15 @@ def _layout(fig, t, title, subtitle=None, height=620):
 LOGO_PX = 36             # a logo's height at the top right of a chart, in pixels
 WATERMARK_PX = 120       # its height behind a scatter's points
 WATERMARK_OPACITY = 0.1  # faint, so it marks the scatter without competing with the points
-# The charts whose plot is open ground: the logo sits faintly behind their marks, at the side the
-# marks leave clearest (a grade card's bars start at the left, so its logo goes to the right).
-WATERMARK_SIDE = {"scatter": "left", "shift_scatter": "left", "change_scatter": "left", "dumbbell": "left",
-                  "grade_card": "right"}
+# The charts whose plot is open ground: the logo sits faintly behind their marks, where the marks
+# leave most room (a grade card's bars start at the left, so its logo goes to the right; a radar's
+# circle leaves its sides empty, so its logo sits in the left one, halfway down).
+WATERMARK_AT = {"scatter": ("left", "top"), "shift_scatter": ("left", "top"), "change_scatter": ("left", "top"),
+                "dumbbell": ("left", "top"), "bars": ("left", "top"), "compare": ("left", "top"),
+                "grade_card": ("right", "top"), "radar": ("left", "middle")}
+# A timeline's bars are solid and as tall as the data makes them, so a logo behind them would be cut
+# in half by the first one: there the faint logo lies over them instead.
+WATERMARK_OVER = frozenset({"bars", "compare"})
 # The charts whose tiles fill the plot to its top edge and have no axis below: the logo signs off
 # under them instead, in the bottom margin.
 FOOTER_KINDS = frozenset({"treemap"})
@@ -365,9 +370,9 @@ def logo(fig, source, theme="light", kind=None):
     """``fig`` with ``source`` as its logo, where the theme draws logos.
 
     ``source`` is the picture the service sent for the company a chart is about (or None);
-    a chart about a whole window passes None and gets the theme's ``brand_logo``. On a scatter or a
-    grade card (``kind``) the logo is a faint watermark behind the marks; under a treemap it sits small
-    at the bottom right; on any other chart it sits small at the top right. A logo that is not an
+    a chart about a whole window passes None and gets the theme's ``brand_logo``. On a scatter, a
+    grade card, a radar or a timeline's bars (``kind``) the logo is a faint watermark; under a treemap
+    it sits small at the bottom right; on any other chart it sits small at the top right. A logo that is not an
     https address or an embedded image is left off: it is decoration, never data.
     """
     t = _themes.resolve(theme)
@@ -378,11 +383,12 @@ def logo(fig, source, theme="light", kind=None):
     margin = fig.layout.margin
     plot_height = max(height - (margin.t or 0) - (margin.b or 0), 1)
     # Plotly centres a picture in its box, so the box is kept narrow to hold the logo at its edge.
-    side = WATERMARK_SIDE.get(kind)
-    if side:
+    if kind in WATERMARK_AT:
+        side, rise = WATERMARK_AT[kind]
         fig.add_layout_image(source=picture, xref="paper", yref="paper", x=0.02 if side == "left" else 0.98,
-                             y=0.97, xanchor=side, yanchor="top", sizex=0.14, sizey=WATERMARK_PX / plot_height,
-                             sizing="contain", opacity=WATERMARK_OPACITY, layer="below")
+                             y=0.97 if rise == "top" else 0.5, xanchor=side, yanchor=rise, sizex=0.14,
+                             sizey=WATERMARK_PX / plot_height, sizing="contain", opacity=WATERMARK_OPACITY,
+                             layer="above" if kind in WATERMARK_OVER else "below")
     elif kind in FOOTER_KINDS:
         fig.add_layout_image(source=picture, xref="paper", yref="paper", x=1, y=-12 / plot_height, xanchor="right",
                              yanchor="top", sizex=0.05, sizey=LOGO_PX / plot_height, sizing="contain",

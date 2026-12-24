@@ -278,7 +278,7 @@ class Timeline:
         fig = _timeline_bars(payload, measures, show_dates=show_dates,
                              theme=theme, title=title, regime=regime, last=last)
         self._notes = _timeline_gaps(self.payload, measures, last=last)
-        return stamp_timeline(self._finish(fig, theme), self.payload, "bars",
+        return stamp_timeline(self._finish(fig, theme, "bars"), self.payload, "bars",
                               {"measures": measures, "show_dates": show_dates,
                                "theme": theme, "title": title, "regime": regime, "last": last})
 
@@ -293,7 +293,7 @@ class Timeline:
         fig = _timeline_compare(pre, post, measure, show_dates=show_dates,
                                 theme=theme, title=title, last=last)
         self._notes = []
-        return stamp_timeline(self._finish(fig, theme), self.payload, "compare",
+        return stamp_timeline(self._finish(fig, theme, "compare"), self.payload, "compare",
                               {"measure": measure, "show_dates": show_dates,
                                "theme": theme, "title": title, "last": last})
 
@@ -309,13 +309,13 @@ class Timeline:
         """
         fig = _timeline_radar(self.payload, mode=mode, metrics=metrics,
                               quarters=quarters, theme=theme, title=title)
-        return stamp_timeline(self._finish(fig, theme), self.payload, "radar",
+        return stamp_timeline(self._finish(fig, theme, "radar"), self.payload, "radar",
                               {"mode": mode, "metrics": metrics, "quarters": quarters,
                                "theme": theme, "title": title})
 
-    def _finish(self, fig, theme):
-        """The sample note and the company's logo, as the theme draws them."""
-        return logo(mark(fig, self.payload, theme), self.payload.get("logo"), theme)
+    def _finish(self, fig, theme, kind):
+        """The sample note and the company's logo, as the theme draws them on ``kind``."""
+        return logo(mark(fig, self.payload, theme), self.payload.get("logo"), theme, kind)
 
     def _regime_payload(self):
         """The history with the market regime on every row: as served, or joined from

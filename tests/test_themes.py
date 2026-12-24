@@ -204,3 +204,17 @@ def test_a_grade_card_carries_its_logo_as_a_watermark_on_the_right():
 def test_a_treemap_signs_its_logo_under_the_tiles_not_over_them():
     under = Peers(_with_logo(sample().payload, "anchor")).plot("treemap", theme="earningspy").layout.images[0]
     assert (under.xanchor, under.yanchor) == ("right", "top") and under.y < 0
+
+
+def test_a_timeline_s_bars_carry_their_logo_as_a_watermark_on_the_left_whole_over_the_bars():
+    timeline = Timeline(_with_logo(sample("timeline").payload, "top"))
+    faint = timeline.bars("EPS", theme="earningspy").layout.images[0]
+    assert (faint.layer, faint.xanchor, faint.yanchor, faint.opacity) == ("above", "left", "top", 0.1)
+
+
+def test_a_radar_s_logo_sits_beside_the_circle():
+    timeline = Timeline(_with_logo(sample("timeline").payload, "top"))
+    peers = Peers(_with_logo(sample().payload, "anchor"))
+    for fig in (timeline.radar(theme="earningspy"), peers.plot("radar", theme="earningspy")):
+        beside = fig.layout.images[0]
+        assert (beside.layer, beside.xanchor, beside.yanchor, beside.y) == ("below", "left", "middle", 0.5)
