@@ -358,9 +358,10 @@ WATERMARK_OPACITY = 0.1  # faint, so it marks the scatter without competing with
 WATERMARK_AT = {"scatter": ("left", "top"), "shift_scatter": ("left", "top"), "change_scatter": ("left", "top"),
                 "dumbbell": ("left", "top"), "bars": ("left", "top"), "compare": ("left", "top"),
                 "grade_card": ("right", "top"), "radar": ("left", "middle")}
-# A timeline's bars are solid and as tall as the data makes them, so a logo behind them would be cut
-# in half by the first one: there the faint logo lies over them instead.
-WATERMARK_OVER = frozenset({"bars", "compare"})
+# A timeline's bars are solid and as tall as the data makes them, and a radar's circle has its own
+# ground, which reaches the side on a narrow chart: behind either, the logo would be cut, so there
+# the faint logo lies over them instead.
+WATERMARK_OVER = frozenset({"bars", "compare", "radar"})
 # The charts whose tiles fill the plot to its top edge and have no axis below: the logo signs off
 # under them instead, in the bottom margin.
 FOOTER_KINDS = frozenset({"treemap"})

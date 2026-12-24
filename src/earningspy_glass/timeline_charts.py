@@ -1039,15 +1039,15 @@ def radar(payload, mode="percentile", metrics=None, quarters=3, theme="light",
             subtitle, height=560)
     fig.update_layout(
         showlegend=True,
-        # Sit the legend clear above the plot (a radar's spokes reach the top
-        # edge, so a legend hard against it collides with them).
-        legend=dict(orientation="h", y=1.16, x=0.5, xanchor="center",
-                    yanchor="bottom", font=dict(size=11, color=t["muted"])),
-        # Shrink the polar area so it does not run into the legend, and leave top
-        # room for both.
-        margin=dict(t=120, b=48, l=64, r=64),
+        # The quarters down the right, in the order they are read, from the top: a circle leaves
+        # that corner empty, where a strip above it runs into the title at narrow widths and the
+        # middle of the right side holds a spoke's label.
+        legend=dict(orientation="v", y=1, x=1.02, xanchor="left",
+                    yanchor="top", font=dict(size=11, color=t["muted"])),
+        # Leave top room for the title and the spoke labels.
+        margin=dict(t=96, b=48, l=64, r=64),
         polar=dict(
-            domain=dict(y=[0.0, 0.9]),
+            domain=dict(y=[0.0, 0.92]),
             bgcolor=t["panel"],
             # Hide the radial axis LINE (the spoke Plotly otherwise draws from the
             # centre straight up to the rim — the "weird straight line") while

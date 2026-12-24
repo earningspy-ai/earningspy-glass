@@ -7,7 +7,7 @@ check they build (or raise) and that meaning is READ from the payload.
 
 import pytest
 
-from earningspy_glass import ChartError
+from earningspy_glass import ChartError, sample
 from earningspy_glass.timeline_charts import (
     bars,
     compare,
@@ -360,3 +360,8 @@ class TestDescribe:
         fam = dict((k, f) for k, _, f in rows)
         assert fam["EPS"] == "currency_per_share"
         assert fam["ROIC"] == "percent"
+
+
+def test_a_radar_lists_its_quarters_down_the_right_clear_of_the_title():
+    legend = sample("timeline").radar().layout.legend
+    assert (legend.orientation, legend.xanchor, legend.x) == ("v", "left", 1.02)

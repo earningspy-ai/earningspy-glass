@@ -213,12 +213,12 @@ def test_a_timeline_s_bars_carry_their_logo_as_a_watermark_on_the_left_whole_ove
     assert (faint.layer, faint.xanchor, faint.yanchor, faint.opacity) == ("above", "left", "top", 0.1)
 
 
-def test_a_radar_s_logo_sits_beside_the_circle():
+def test_a_radar_s_logo_sits_beside_the_circle_over_its_ground():
     timeline = Timeline(_with_logo(sample("timeline").payload, "top"))
     peers = Peers(_with_logo(sample().payload, "anchor"))
     for fig in (timeline.radar(theme="earningspy"), peers.plot("radar", theme="earningspy")):
         beside = fig.layout.images[0]
-        assert (beside.layer, beside.xanchor, beside.yanchor, beside.y) == ("below", "left", "middle", 0.5)
+        assert (beside.layer, beside.xanchor, beside.yanchor, beside.y) == ("above", "left", "middle", 0.5)
 
 
 def test_the_earningspy_scatter_picks_out_its_anchor_in_bordeaux_and_its_peers_in_grey():
