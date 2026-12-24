@@ -39,6 +39,11 @@ class TestScatter:
         assert [t.name.split(" · ")[0] for t in fig.data] == ["BUY", "SELL", "NO TRADE"]
         assert fig.layout.xaxis.title.text == "Conviction" and fig.layout.yaxis.title.text == "CAR 30d"
         assert fig.layout.yaxis.tickformat == ".0%"
+        assert [t.marker.symbol for t in fig.data] == ["triangle-up", "triangle-down", "circle"]
+
+    def test_a_column_that_is_not_an_action_draws_circles(self, signals):
+        fig = signals.plot("scatter", x="SILVER_PCTL", y="CAR_30_CAL", color="SCORE_GENERATION")
+        assert {t.marker.symbol for t in fig.data} == {"circle"}
 
     def test_the_hover_says_who_when_and_where_the_reads_come_from(self, signals):
         hover = _hover(signals.plot("scatter"))
@@ -181,6 +186,17 @@ class TestWeekBoard:
         assert failed and all(t.marker.symbol == "x" for t in failed)
         assert "Hard gate: fails" in _hover(fig) and "Market cap:" in _hover(fig) and "VIX 2w before:" in _hover(fig)
         assert "BUY rank: 1 of 9" in _hover(fig)
+
+    def test_each_week_opens_with_a_heading_row(self, signals):
+        rows = list(signals.plot("week_board").layout.yaxis.categoryarray)[::-1]     # top to bottom
+        heads = [r for r in rows if "WEEK OF" in r]
+        assert len(heads) == 2 and "WEEK OF 2026-06-29 · 12 NAMES" in rows[0]
+        assert "WEEK OF 2026-07-06 · 9 NAMES" in rows[13]
+
+    def test_the_shape_repeats_the_action(self, signals):
+        shapes = {t.name.split(" · ")[0]: t.marker.symbol for t in signals.plot("week_board").data
+                  if t.name and "hard gate" not in t.name}
+        assert shapes == {"BUY": "triangle-up", "SELL": "triangle-down", "NO TRADE": "circle"}
 
     def test_a_v1_week_has_no_buy_rank_and_says_so(self, signals):
         subtitle = _title(signals.plot("week_board", week="2026-01-05")).split("<br>")[1]
