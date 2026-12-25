@@ -77,23 +77,7 @@ jobs:
       # One wheel, pure Python, holding only the code and the documents a client
       # may read. Anything else (internal notes, config) stops the release.
       - name: Check what the wheel ships
-        run: |
-          set -euo pipefail
-          wheels=(dist/*.whl)
-          [ "${#wheels[@]}" -eq 1 ] || { echo "::error::expected exactly one wheel"; exit 1; }
-          case "${wheels[0]}" in *-py3-none-any.whl) ;; *) echo "::error::not a pure-Python wheel: ${wheels[0]}"; exit 1;; esac
-          unexpected="$(python - "${wheels[0]}" <<'PY'
-          import re, sys, zipfile
-          allowed = re.compile(r"^(earningspy_glass/([A-Za-z0-9_]+\.py|sample\.json)"
-                               r"|earningspy_glass-[^/]+\.dist-info/.+)$")
-          names = zipfile.ZipFile(sys.argv[1]).namelist()
-          assert any(n == "earningspy_glass/__init__.py" for n in names), "no code in the wheel"
-          print("\n".join(n for n in names if not allowed.match(n)))
-          PY
-          )"
-          if [ -n "$unexpected" ]; then
-            echo "::error::the wheel ships files clients should not get:"; echo "$unexpected"; exit 1
-          fi
+        run: python tools/check_wheel.py dist
 
       - name: Checksums
         working-directory: dist
@@ -233,6 +217,7 @@ jobs:
           import earningspy_glass as g
           assert g.__version__ == os.environ["VERSION"], g.__version__
           assert g.sample().plot("grade_card").data
+          assert g.sample("signals").plot("scatter").data
           PY
 
   release:

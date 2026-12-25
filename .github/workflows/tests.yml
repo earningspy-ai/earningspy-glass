@@ -73,6 +73,7 @@ jobs:
         run: |
           python -m build --outdir "$RUNNER_TEMP/dist"
           twine check --strict "$RUNNER_TEMP"/dist/*
+          python tools/check_wheel.py "$RUNNER_TEMP/dist"
 
       # What a client's machine would install, checked against known vulnerabilities.
       - name: Audit what it installs
