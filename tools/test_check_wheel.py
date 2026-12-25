@@ -3,7 +3,7 @@ import importlib.util
 import zipfile
 from pathlib import Path
 
-_SPEC = importlib.util.spec_from_file_location("check_wheel", Path(__file__).parents[1] / "tools" / "check_wheel.py")
+_SPEC = importlib.util.spec_from_file_location("check_wheel", Path(__file__).with_name("check_wheel.py"))
 check_wheel = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(check_wheel)
 

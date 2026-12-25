@@ -51,7 +51,7 @@ packages = ["src/earningspy_glass"]
 include = ["src", "README.md", "CHANGELOG.md", "LICENSE", "NOTICE", "pyproject.toml"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "tools"]   # tools/: tests of the repo tooling, not run against the released wheel
 
 [tool.coverage.run]
 branch = true
