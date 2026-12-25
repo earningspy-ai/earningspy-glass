@@ -1,8 +1,9 @@
 # Changelog
 
 All notable changes to earningspy-glass, which uses
-[semantic versioning](https://semver.org/). Before 1.0, a breaking change raises the minor
-version. This file is written by the release process.
+[semantic versioning](https://semver.org/): a breaking change raises the major version
+(before 1.0 it raised the minor). 1.0.0 and 1.0.1 were tagged but never published, so 1.0.2
+is the first 1.x on PyPI. This file is written by the release process.
 
 ## [1.0.2](https://github.com/earningspy-ai/earningspy-glass/compare/v1.0.1...v1.0.2) (2026-12-25)
 
