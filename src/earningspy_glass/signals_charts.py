@@ -303,8 +303,22 @@ def _hue(t, column, value, order):
     if value is None:
         return t["line"]
     if column in _ACTION_COLUMNS and value in ACTIONS:
-        return {"BUY": t["diverging"][-1][1], "SELL": t["diverging"][0][1], "NO_TRADE": t["muted"]}[value]
+        # No trade steps back: the theme's quiet grey where it has one, else the muted ink.
+        return {"BUY": t["diverging"][-1][1], "SELL": t["diverging"][0][1],
+                "NO_TRADE": t["weak"] or t["muted"]}[value]
     return t["donut"][order.index(value) % len(t["donut"])]
+
+
+# The shape repeats the action's colour, so BUY and SELL read apart without colour.
+_ACTION_SHAPE = {"BUY": "triangle-up", "SELL": "triangle-down", "NO_TRADE": "circle"}
+
+
+def _shape(column, value, open_=False):
+    # An action the service did not state is a hollow circle: missing, never mistaken for no trade.
+    if column in _ACTION_COLUMNS and value is None:
+        return "circle-open"
+    shape = _ACTION_SHAPE.get(value, "circle") if column in _ACTION_COLUMNS else "circle"
+    return shape + ("-open" if open_ else "")
 
 
 def _mark_highlight(fig, payload, rows, members, xof, yof, columns, t, **where):
@@ -367,7 +381,7 @@ def scatter(payload, x="GOLD_CONVICTION", y="CAR_30_CAL", color=None, highlight=
         fig.add_trace(go.Scatter(
             x=[r[x] for r in members], y=[r[y] for r in members], mode="markers",
             name=f"{_category_label(color, value)} · {len(members)}",
-            marker=dict(size=9, color=_hue(t, color, value, order), opacity=0.78,
+            marker=dict(size=9, symbol=_shape(color, value), color=_hue(t, color, value, order), opacity=0.78,
                         line=dict(width=0.6, color=t["bg"])),
             hovertext=[_hover(payload, r, columns) for r in members], hovertemplate="%{hovertext}<extra></extra>"))
     _mark_highlight(fig, payload, drawn, _members(highlight), lambda r: r[x], lambda r: r[y], columns, t)
@@ -435,7 +449,12 @@ def outcome_by_action(payload, outcome="CAR_30_CAL", by=None, highlight=None, fi
 
 # --- the week board ------------------------------------------------------------------------------
 
+# A failed hard gate is an x whatever the action; a gate not stated draws the action's shape open.
 _GATE_SYMBOL = {"passes": "circle", "fails": "x", "not stated": "circle-open"}
+
+
+def _board_symbol(value, gate):
+    return "x" if gate == "fails" else _shape("HOUSE_ACTION", value, open_=gate == "not stated")
 _BOARD_COLUMNS = ("BUY_WEEK_RANK", "SELL_WEEK_RANK", "WEEK_POOL_N", "HOUSE_ACTION", "HOUSE_HARD_GATE",
                   "SHEET_ACTION", *MARKET, "SCORE_GENERATION", "SCORE_SOURCE")
 
@@ -495,7 +514,7 @@ def week_board(payload, week=None, highlight=None, filter=None, action=None, gen
                 fig.add_trace(go.Scatter(
                     x=[r[rank] for r, _ in members], y=[n for _, n in members], mode="markers", name=name,
                     legendgroup=name, showlegend=name not in legend,
-                    marker=dict(size=11, symbol=_GATE_SYMBOL[gate], color=_hue(t, "HOUSE_ACTION", value, order),
+                    marker=dict(size=11, symbol=_board_symbol(value, gate), color=_hue(t, "HOUSE_ACTION", value, order),
                                 line=dict(width=1.6, color=_hue(t, "HOUSE_ACTION", value, order))),
                     hovertext=[_hover(payload, r, board) for r, _ in members],
                     hovertemplate="%{hovertext}<extra></extra>"), row=1, col=col)
@@ -505,8 +524,10 @@ def week_board(payload, week=None, highlight=None, filter=None, action=None, gen
             fig.add_trace(go.Scatter(x=[r[rank] for r, _ in chosen], y=[n for _, n in chosen], mode="markers",
                                      marker=dict(size=19, symbol="circle-open", color=t["anchor"], line=dict(width=2.5)),
                                      hoverinfo="skip", showlegend=False), row=1, col=col)
-        fig.update_yaxes(categoryorder="array", categoryarray=names[::-1], automargin=True,
+        shown = _with_week_heads(ranked, names, t)
+        fig.update_yaxes(categoryorder="array", categoryarray=shown[::-1], automargin=True,
                          tickfont=dict(size=10 if len(names) > 40 else 11), row=1, col=col)
+        most = max(most, len(shown))
         fig.update_xaxes(title=f"{side} side · rank in the week (1 leads)", rangemode="tozero", row=1, col=col)
     pools = {}
     for r in rows:
@@ -519,6 +540,19 @@ def week_board(payload, week=None, highlight=None, filter=None, action=None, gen
             _subtitle(payload, len(rows), hidden, rows=rows, extra=extra), height=height)
     _top_legend(fig, t)
     return fig
+
+
+def _with_week_heads(ranked, names, t):
+    """The panel's rows top to bottom, a heading row opening each earnings week: its date and size."""
+    weeks = [str(earnings_week(r.get("EARNINGS_DATE"))) for r in ranked]
+    rows = []
+    for i, (week, name) in enumerate(zip(weeks, names)):
+        if not i or weeks[i - 1] != week:
+            size = weeks.count(week)
+            rows.append(f"<span style='color:{t['muted']};font-size:10px'><b>WEEK OF {week} · {size} "
+                        f"{'NAME' if size == 1 else 'NAMES'}</b></span>")
+        rows.append(name)
+    return rows
 
 
 # --- picks ---------------------------------------------------------------------------------------
@@ -564,14 +598,15 @@ def picks(payload, outcome="CAR_30_CAL", highlight=None, filter=None, phase=None
         fig.add_trace(go.Scatter(
             x=[_date(r) for r in members], y=[r[outcome] for r in members], mode="markers",
             name=f"{_category_label(column, value)} · {len(members)} reported", legendgroup=str(value),
-            marker=dict(size=10, color=hue, opacity=0.85, line=dict(width=0.6, color=t["bg"])),
+            marker=dict(size=10, symbol=_shape(column, value), color=hue, opacity=0.85,
+                        line=dict(width=0.6, color=t["bg"])),
             hovertext=[_hover(payload, r, columns) for r in members], hovertemplate="%{hovertext}<extra></extra>"),
             row=1, col=1)
         later = [r for r in waiting if r.get(column) == value]
         fig.add_trace(go.Scatter(
             x=[_date(r) for r in later], y=[missing_reason(payload, r) for r in later], mode="markers",
             name=f"{_category_label(column, value)} · {len(later)} without {label(outcome)}", legendgroup=str(value),
-            marker=dict(size=10, symbol="circle-open", color=hue, line=dict(width=1.8)),
+            marker=dict(size=10, symbol=_shape(column, value, open_=True), color=hue, line=dict(width=1.8)),
             hovertext=[_hover(payload, r, columns) for r in later], hovertemplate="%{hovertext}<extra></extra>"),
             row=2, col=1)
     _mark_highlight(fig, payload, reported, _members(highlight), _date, lambda r: r[outcome], columns, t, row=1, col=1)

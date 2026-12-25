@@ -67,8 +67,8 @@ see them for the company in hand.
 
 ## Themes
 
-Every chart takes `theme=`: `"light"` (the default) or `"dark"`, or a `Theme` of your
-own, which changes every chart kind at once. Start from a built-in one and change a
+Every chart takes `theme=`: `"light"` (the default), `"dark"`, `"earningspy"` (the
+EarningSpy look), or a `Theme` of your own, which changes every chart kind at once. Start from a built-in one and change a
 few fields:
 
 ```python
@@ -82,6 +82,11 @@ A theme holds the colours (as `#rrggbb`), the palettes, the fonts and the bar st
 is checked when you make it, and fonts are names of fonts already on the reader's
 machine: nothing is downloaded. A theme is a plain value: nothing is registered or
 shared, and a figure's recipe records only its name.
+
+A theme can also carry logos. With `company_logos=True` (as in `"earningspy"`), a peers
+chart shows its anchor's logo and a timeline its company's, where the service sends one;
+`brand_logo` puts your own logo (an `https://` address or a `data:image/...;base64,`
+image) on the charts about a whole window: the calendar, the signals and the sheet.
 
 ## Dashboards in marimo
 
@@ -99,7 +104,8 @@ ui = controls_for(cards)     # in one cell: changing a control never fetches aga
 grid(cards, ui)              # in the next: one card per row
 ```
 
-`grid(cards, ui, theme=mine)` draws the whole dashboard in a theme of your own.
+`grid(cards, ui, theme=mine)` draws the whole dashboard in a theme of your own: each card
+takes its ground, border and fonts from the theme, as its chart does.
 
 ## Tiers
 

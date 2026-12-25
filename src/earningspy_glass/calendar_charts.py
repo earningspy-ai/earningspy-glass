@@ -50,6 +50,11 @@ from earningspy_glass.graph_client import (
     _theme,
     check_options,
     format_value,
+    name_beside,
+    name_corners,
+    shade_best,
+    stepped_back,
+    FOCUS_RING,
 )
 
 
@@ -366,7 +371,7 @@ def _short(payload, metric):
     return f"{pretty} Δ" if change else pretty
 
 
-def _cell(payload, row, metric):
+def _cell(payload, row, metric, move=None):
     """One metric as plain text for column packing, peers-style.
 
     ``ROIC: -6.3% 32p`` — the raw value in the raw column's own format, then the
@@ -379,14 +384,15 @@ def _cell(payload, row, metric):
     pct = _value(row, metric)
     twin = _raw_twin(payload, metric)
     rank = f" {pct:.0f}p" if isinstance(pct, (int, float)) else ""
+    tail = f" {move}" if move else ""
     if twin is not None:
         raw = format_value(_value(row, twin), _fmt(payload, twin))
-        return f"{short}: {raw}{rank}"
+        return f"{short}: {raw}{rank}{tail}"
     # No raw twin (a change / carried rank) — the percentile is the only figure,
     # shown as the same NNp rank token so the packer greys it uniformly.
     if rank:
-        return f"{short}:{rank}"
-    return f"{short}: {format_value(pct, _fmt(payload, metric))}"
+        return f"{short}:{rank}{tail}"
+    return f"{short}: {format_value(pct, _fmt(payload, metric))}{tail}"
 
 
 # The rank token in a packed cell — an optional sign, digits, then 'p' ("32p",
@@ -395,12 +401,38 @@ def _cell(payload, row, metric):
 # exactly the peers hover's move. Matched on the padded form ("&nbsp;<n>p").
 _RANK_TOKEN = re.compile(r"(&nbsp;)(-?\d+p)\b")
 
+# A move across the event, written into a cell before padding as an arrow and its size
+# ("▲7", "▼23", "±0") and coloured after: the direction of the served number, never a reading of it.
+_MOVE_TOKEN = re.compile(r"(▲\d+|▼\d+|±0)")
+
+
+def _move(change):
+    """A served change as a move token, decided on the figure as shown (rounded); None: no token."""
+    if not isinstance(change, (int, float)):
+        return None
+    shown = round(change)
+    return "±0" if shown == 0 else (f"▲{shown}" if shown > 0 else f"▼{-shown}")
+
+
+def _paint_moves(text, t):
+    """Colour each move token: a rise and a fall at the theme's two ends, no move quiet."""
+    if t is None:
+        return text
+    rise, fall = t["diverging"][-1][1], t["diverging"][0][1]
+
+    def paint(match):
+        token = match.group(1)
+        colour = rise if token[0] == "▲" else fall if token[0] == "▼" else t["muted"]
+        return f"<span style='color:{colour}'>{token}</span>"
+    return _MOVE_TOKEN.sub(paint, text)
+
+
 # A small greyed 'p' for single-value contexts (the radar hover), where a value
 # stands alone rather than trailing a raw figure.
 _P = "<span style='opacity:.5;font-size:10px'>p</span>"
 
 
-def _pack(cells, *, percentile=True):
+def _pack(cells, *, percentile=True, t=None):
     """Pack plain-text 'label: value' cells into two aligned monospace columns.
 
     The calendar cousin of the peers two-column packer: same column padding
@@ -415,7 +447,7 @@ def _pack(cells, *, percentile=True):
     if percentile:
         inner = _RANK_TOKEN.sub(
             r"\1<span style='opacity:.55'>\2</span>", inner)
-    return f"<span style='font-family:monospace;font-size:11px'>{inner}</span>"
+    return f"<span style='font-family:monospace;font-size:11px'>{_paint_moves(inner, t)}</span>"
 
 
 def _raw_block(row, prefix, described=()):
@@ -467,7 +499,7 @@ def _report_status(payload, row):
     return known, "REPORTED" if known else "NOT REPORTED"
 
 
-def _hover(payload, row, encoded):
+def _hover(payload, row, encoded, t=None):
     """Everything known about one company on this calendar row.
 
     Identity and event first; then the measures this chart encodes, emphasised
@@ -520,8 +552,10 @@ def _hover(payload, row, encoded):
             lines.append(f"<b>{_label(payload, metric)}: {shown}</b>")
         elif _is_percentile_key(metric):
             shown = format_value(pct, _fmt(payload, metric))
+            move = _move(pct) if metric.endswith("_CHANGE") else None
             lines.append(f"<b>{short}: {shown}</b>"
-                         f"<span style='opacity:.5;font-size:10px'> p</span>")
+                         f"<span style='opacity:.5;font-size:10px'> p</span>"
+                         + (f" {_paint_moves(move, t)}" if move else ""))
         else:
             # A raw measure on an encoding (MARKET_CAP as the marker size): its
             # own label and format, no percentile mark.
@@ -534,18 +568,20 @@ def _hover(payload, row, encoded):
     # (so the block is unmistakably percentiles) and packed two-per-line so it is
     # half as tall. Percentile columns only — the raw values ride along paired
     # inside each cell, not as their own rows. Null cells dropped.
+    # A measure's move rides in its own cell ("ROIC: 11.8% 57p ▼7"), not in a column of its own.
+    joined = {f"{m}_CHANGE" for m in _metrics(payload) if f"{m}_CHANGE" in _metrics(payload)}
     rest = [m for m in _metrics(payload)
-            if _is_percentile_key(m) and m not in encoded
-            and _value(row, m) is not None]
+            if _is_percentile_key(m) and m not in encoded and m not in joined
+            and (_value(row, m) is not None or _value(row, f"{m}_CHANGE") is not None)]
     if rest and lines_left > 2:
         fit_rows = max(1, lines_left - 2)
         max_cells = fit_rows * 2
         trimmed = max(0, len(rest) - max_cells)
         rest = rest[:max_cells]
-        cells = [_cell(payload, row, m) for m in rest]
+        cells = [_cell(payload, row, m, _move(_value(row, f"{m}_CHANGE"))) for m in rest]
         lines.append("<span style='font-size:10.5px;opacity:.55'>"
-                     "industry percentile</span>")
-        lines.append(_pack(cells))
+                     "industry percentile" + (" · move across the event" if joined else "") + "</span>")
+        lines.append(_pack(cells, t=t))
         lines_left -= (2 + (len(cells) + 1) // 2)
         if trimmed:
             lines.append(f"<span style='font-size:10.5px;opacity:.6'>+{trimmed} "
@@ -770,7 +806,7 @@ def scatter(payload, x="ep_quant", y="roic_quant", size="MARKET_CAP",
             x=[_pos(payload, r, x) for r, _ in members],
             y=[_pos(payload, r, y) for r, _ in members],
             mode="markers", marker=marker,
-            hovertext=[_hover(payload, r, [x, y, size, color])
+            hovertext=[_hover(payload, r, [x, y, size, color], t)
                        for r, _ in members],
             hovertemplate="%{hovertext}", showlegend=False,
         ))
@@ -782,11 +818,16 @@ def scatter(payload, x="ep_quant", y="roic_quant", size="MARKET_CAP",
         those go in their own trace — the peers scatter's lesson)."""
         if not members:
             return
-        base_opacity = 0.28 if (membership and not emphasis) else 0.86
+        # Where the theme focuses, the highlight is filled in the anchor colour and the rest step
+        # back as the peers scatter's do; otherwise the rest fade.
+        focus = bool(membership) and t["anchor_focus"]
+        look = (stepped_back(t) if focus and not emphasis else
+                dict(opacity=0.28 if (membership and not emphasis) else 0.86, line=dict(width=0.7, color=t["line"])))
+        flat = t["line"] if focus else t["accent"]
         if emphasis:
             _add(members, marker=dict(
                 size=[s for _, s in members], color=t["anchor"], opacity=1.0,
-                line=dict(width=0.7, color=t["line"])))
+                line=dict(width=FOCUS_RING, color=t["bg"]) if focus else dict(width=0.7, color=t["line"])))
             return
         if color and color_values:
             with_c = [(r, s) for r, s in members if _value(r, color) is not None]
@@ -794,15 +835,10 @@ def scatter(payload, x="ep_quant", y="roic_quant", size="MARKET_CAP",
             _add(with_c, marker=dict(
                 size=[s for _, s in with_c],
                 color=[_pos(payload, r, color) for r, _ in with_c],
-                colorscale=scale, cmin=cmin, cmax=cmax, opacity=base_opacity,
-                line=dict(width=0.7, color=t["line"])))
-            _add(without, marker=dict(
-                size=[s for _, s in without], color=t["accent"],
-                opacity=base_opacity, line=dict(width=0.7, color=t["line"])))
+                colorscale=scale, cmin=cmin, cmax=cmax, **look))
+            _add(without, marker=dict(size=[s for _, s in without], color=flat, **look))
         else:
-            _add(members, marker=dict(
-                size=[s for _, s in members], color=t["accent"],
-                opacity=base_opacity, line=dict(width=0.7, color=t["line"])))
+            _add(members, marker=dict(size=[s for _, s in members], color=flat, **look))
 
     paired = list(zip(usable, sizes))
     if membership:
@@ -825,14 +861,29 @@ def scatter(payload, x="ep_quant", y="roic_quant", size="MARKET_CAP",
             hoverinfo="skip",
         ))
 
+    drawn = {id(r): s for r, s in paired}
     _name_marks(fig, payload, usable, membership or (lambda r: True), labels,
-                lambda r: _pos(payload, r, x), lambda r: _pos(payload, r, y), t, names=names)
+                lambda r: _pos(payload, r, x), lambda r: _pos(payload, r, y), t, names=names,
+                markof=lambda r: drawn.get(id(r), 0))
+    if _is_percentile_key(x) and _is_percentile_key(y):
+        _quadrants(fig, payload, x, y, t)
     _layout(fig, t, title or f"{_short(payload, y)} vs {_short(payload, x)}",
             _subtitle(payload, len(usable), dropped, filter, highlight_label,
                       note=_scale_note(payload, x, y, also=(color,), rows=usable)))
     fig.update_xaxes(title=_axis_title(payload, x), range=[0, 100])
     fig.update_yaxes(title=_axis_title(payload, y), range=[0, 100])
     return fig
+
+
+def _quadrants(fig, payload, x, y, t):
+    """Name each corner of two industry percentiles split at the industry middle (p50 on both), and
+    shade the one where both measures read best: the high or low half of each axis, as its
+    ``higher_is_better`` says. No shade when either measure has no direction."""
+    better_x, better_y = _higher_is_better(payload, x), _higher_is_better(payload, y)
+    best = (better_x, better_y) if better_x is not None and better_y is not None else None
+    if best:
+        shade_best(fig, 50, 100 if better_x else 0, 50, 100 if better_y else 0, t)
+    name_corners(fig, _short(payload, x), _short(payload, y), best, t)
 
 
 _COMPANY_SUFFIX = re.compile(
@@ -876,10 +927,11 @@ def _label_bars(fig, payload, rows, membership, labels, valueof, group_col, t, n
                 valueof, lambda r: r.get("TICKER"), t, names=names)
 
 
-def _name_marks(fig, payload, rows, membership, labels, xof, yof, t, names=True):
+def _name_marks(fig, payload, rows, membership, labels, xof, yof, t, names=True, markof=None):
     """Name the largest ``labels`` companies of the highlighted group: the ticker on
-    the chart, off its mark on an arrow, and "AAPL – Apple" spelled out beneath the
-    plot. Nothing is named without a highlight."""
+    the chart, beside its mark (``markof``: a row's bubble diameter, so the name clears
+    it), and "AAPL – Apple" spelled out beneath the plot. Nothing is named without a
+    highlight."""
     if not membership or not labels:
         return
     members, seen = [], set()
@@ -890,13 +942,8 @@ def _name_marks(fig, payload, rows, membership, labels, xof, yof, t, names=True)
             members.append(r)
         if len(members) == int(labels):
             break
-    offsets = [(36, -34), (-36, -34), (36, 34), (-36, 34)]
     for i, r in enumerate(members):
-        ax, ay = offsets[i % len(offsets)]
-        fig.add_annotation(x=xof(r), y=yof(r), text=f"<b>{r.get('TICKER')}</b>",
-                           showarrow=True, arrowhead=0, arrowwidth=1.4, arrowcolor=t["ink"],
-                           ax=ax, ay=ay, font=dict(size=10, color=t["ink"]),
-                           bgcolor=t["bg"], borderpad=1)
+        name_beside(fig, xof(r), yof(r), r.get("TICKER"), t, turn=i, mark=markof(r) if markof else 0)
     if members and names:                # names=False: the tickers alone, more room for the plot
         fig.add_annotation(
             text=" · ".join(f"<b>{r.get('TICKER')}</b> · {_short_company(r.get('COMPANY'))}"
@@ -976,7 +1023,7 @@ def bar_pctile(payload, metric="ep_quant", top=5, filter=None, highlight=None,
 
     fig = go.Figure(go.Bar(
         x=values, y=tickers, orientation="h", marker=marker,
-        hovertext=[_hover(payload, r, [metric, color]) for r in rows],
+        hovertext=[_hover(payload, r, [metric, color], t) for r in rows],
         hovertemplate="%{hovertext}", showlegend=False,
     ))
     if group_col:
@@ -1099,7 +1146,7 @@ def change_scatter(payload, metric="ep_quant", filter=None, highlight=None,
                         color=t["anchor"] if emphasis else t["accent"],
                         line=dict(width=0.7, color=t["line"]),
                         opacity=1.0 if emphasis else (0.3 if membership else 0.82)),
-            hovertext=[_hover(payload, r, [level, change]) for r in subset],
+            hovertext=[_hover(payload, r, [level, change], t) for r in subset],
             hovertemplate="%{hovertext}", showlegend=False,
         ))
 
@@ -1109,7 +1156,8 @@ def change_scatter(payload, metric="ep_quant", filter=None, highlight=None,
     else:
         _trace(rows, emphasis=False)
 
-    fig.add_hline(y=0, line=dict(color=t["line"], width=1.1, dash="dash"))
+    # No move is the baseline every mark is read against: a solid line in the ink.
+    fig.add_hline(y=0, line=dict(color=t["ink"], width=1.5))
     _name_marks(fig, payload, rows, membership or (lambda r: True), labels,
                 lambda r: _value(r, level), lambda r: _value(r, change), t, names=names)
 
@@ -1176,12 +1224,17 @@ def treemap(payload, size="MARKET_CAP", color="ep_quant", filter=None,
         # Weak to strong from terracotta through grey to teal, so a low tile never
         # reads as a pale green; the grey sits at zero when the range crosses it,
         # else at its middle.
-        hues = t["donut"]
-        low, high = hues[6], hues[0]
-        if (_meta(payload, color) or {}).get("higher_is_better") is False:
-            low, high = high, low
-        mid = -cmin / (cmax - cmin) if cmin < 0 < cmax else 0.5
-        scale = [[0.0, low], [mid, t["treemap_mid"]], [1.0, high]]
+        lower_is_better = (_meta(payload, color) or {}).get("higher_is_better") is False
+        if t["treemap_mid"] is None:
+            # A theme without a middle reads the measure one-sided, weak to strong on its own scale.
+            scale = [[1 - p, c] for p, c in reversed(t["sequential"])] if lower_is_better else t["sequential"]
+        else:
+            hues = t["donut"]
+            low, high = hues[6], hues[0]
+            if lower_is_better:
+                low, high = high, low
+            mid = -cmin / (cmax - cmin) if cmin < 0 < cmax else 0.5
+            scale = [[0.0, low], [mid, t["treemap_mid"]], [1.0, high]]
 
     fig = go.Figure(go.Treemap(
         labels=[r.get("TICKER") for r in rows],
@@ -1190,7 +1243,7 @@ def treemap(payload, size="MARKET_CAP", color="ep_quant", filter=None,
         marker=dict(
             colors=values if color else None,
             colorscale=scale if color else None,
-            cmin=cmin, cmax=cmax,
+            cmin=cmin, cmax=cmax, pad=dict(t=0, l=0, r=0, b=0),
             line=dict(width=1.2, color=t["bg"]),
             colorbar=dict(
                 title=dict(text=_bar_title(payload, color)
@@ -1204,7 +1257,9 @@ def treemap(payload, size="MARKET_CAP", color="ep_quant", filter=None,
               for r in rows],
         textinfo="label+text",
         textfont=dict(family=t["body_font"], size=12),
-        hovertemplate=[_hover(payload, r, [size, color]) for r in rows],
+        hovertemplate=[_hover(payload, r, [size, color], t) for r in rows],
+        # No padding around the root, or its tile shows as a dark band over the companies.
+        tiling=dict(pad=0),
     ))
     if not color:
         colour = ""
@@ -1474,11 +1529,13 @@ def donut(payload, mode="sector", filter=None, size=None, theme="light", title=N
         hovertemplate=hovertemplate, opacity=0.95,
     ))
 
-    # The centre number — the signature of a good donut, and the first thing read.
+    # The centre number — the signature of a good donut, and the first thing read. Large for a
+    # count; a total ("851.20B") steps down so it stays inside the hole on a narrow chart.
+    big = 52 if len(centre_big) <= 4 else 36
     fig.add_annotation(
-        text=(f"<span style='font-family:{t['body_font']};font-size:26px;"
+        text=(f"<span style='font-family:{t['body_font']};font-size:{big}px;"
               f"color:{t['ink']}'>{centre_big}</span><br>"
-              f"<span style='font-size:11px;color:{t['muted']}'>{centre_small}</span>"),
+              f"<span style='font-size:13px;color:{t['muted']}'>{centre_small}</span>"),
         showarrow=False, x=0.5, y=0.5, xref="paper", yref="paper",
         align="center",
     )
@@ -1589,7 +1646,7 @@ def bar_signed(payload, metric="ep_quant", top=5, filter=None, highlight=None, g
                     line=dict(width=0.4, color=t["line"])),
         text=None if many else [format_value(v, _fmt(payload, change)) for v in values],
         textposition="outside", textfont=dict(size=10.5, color=t["muted"]),
-        hovertext=[_hover(payload, r, [change]) for r in rows],
+        hovertext=[_hover(payload, r, [change], t) for r in rows],
         hovertemplate="%{hovertext}", showlegend=False,
     ))
     fig.add_vline(x=0, line=dict(color=t["line"], width=1.1))

@@ -6,10 +6,12 @@ Offline, fixture-driven — no network. Charts return plotly Figures; assertions
 check they build (or raise) and that meaning is READ from the payload, never
 decided here.
 """
+import copy
+
 import plotly.graph_objects as go
 import pytest
 
-from earningspy_glass import ChartError, Filter, describe_calendar, plot_calendar
+from earningspy_glass import ChartError, Filter, describe_calendar, plot_calendar, sample
 from earningspy_glass.calendar_charts import (
     bar_pctile,
     bar_signed,
@@ -234,6 +236,11 @@ class TestChangeScatter:
         fig = change_scatter(calendar_post, metric="ep_quant")
         assert isinstance(fig, go.Figure)
 
+    def test_no_move_is_a_solid_baseline_in_the_ink(self, calendar_post):
+        fig = change_scatter(calendar_post, metric="ep_quant", theme="earningspy")
+        zero = next(s for s in fig.layout.shapes if s.y0 == 0 and s.y1 == 0)
+        assert (zero.line.color, zero.line.width, zero.line.dash) == ("#192a3c", 1.5, None)
+
     def test_pairs_level_with_its_change_axis(self, calendar_post):
         fig = change_scatter(calendar_post, metric="ep_quant")
         assert "now" in fig.layout.xaxis.title.text.lower()
@@ -448,3 +455,71 @@ class TestFormat:
         assert format_value(1360000000, "currency") == "$1.36B"
         assert format_value(-2300000000, "currency") == "-$2.30B"
         assert format_value(1580000, "count") == "1.58M"
+
+
+def _best_corner(fig):
+    return [(sh.x0, sh.x1, sh.y0, sh.y1) for sh in fig.layout.shapes if sh.type == "rect" and sh.layer == "below"]
+
+
+def test_two_percentiles_shade_the_corner_where_both_read_best_with_each_corner_named():
+    fig = sample("calendar").plot("scatter", x="ep_quant", y="roic_quant")
+    assert _best_corner(fig) == [(50, 100, 50, 100)]                       # both higher is better
+    assert not [sh for sh in fig.layout.shapes if sh.type == "line"]     # no dashed split
+    corners = {a.text: a.font.color for a in fig.layout.annotations if " E/P · " in (a.text or "")}
+    assert set(corners) == {"HIGH E/P · HIGH ROIC", "LOW E/P · HIGH ROIC", "HIGH E/P · LOW ROIC", "LOW E/P · LOW ROIC"}
+    assert len(set(corners.values())) == 2                               # the best one stands out
+
+
+def test_a_lower_is_better_axis_moves_the_shade_to_its_low_half():
+    fig = sample("calendar").plot("scatter", x="fhs_garch_annzd_vol_quant", y="roic_quant")
+    assert _best_corner(fig) == [(50, 0, 50, 100)]
+
+
+def test_no_corner_is_shaded_when_a_measure_has_no_direction():
+    fig = sample("calendar").plot("scatter", x="debt/eq_quant", y="roic_quant")
+    assert _best_corner(fig) == []
+
+
+def test_the_calendar_treemap_draws_no_band_over_its_companies():
+    trace = sample("calendar").plot("treemap").data[0]
+    assert trace.tiling.pad == 0 and trace.marker.pad.t == 0
+
+
+def test_each_move_rides_in_its_measure_s_line_with_its_arrow(calendar_post):
+    from earningspy_glass.themes import EARNINGSPY
+    row = calendar_post["data"][0]
+    shown = _hover(calendar_post, row, ["ep_quant", "ep_quant_change"], EARNINGSPY.as_dict()).replace("&nbsp;", " ")
+    assert "ROE Δ:" not in shown and "move across the event" in shown
+    rise, fall = EARNINGSPY.diverging[-1][1], EARNINGSPY.diverging[0][1]
+    assert f"ROE: 32.8% <span style='opacity:.55'>12p</span> <span style='color:{rise}'>▲9</span>" in shown
+    assert f"<span style='color:{fall}'>▼2</span>" in shown
+    assert f"E/P Δ: +13.8</b><span style='opacity:.5;font-size:10px'> p</span> <span style='color:{rise}'>▲14</span>" in shown
+
+
+def test_a_rank_that_did_not_move_says_so(calendar_post):
+    payload = copy.deepcopy(calendar_post)
+    row = payload["data"][0]
+    row["ROE_QUANT_CHANGE"] = 0.2                        # rounds to no move
+    shown = _hover(payload, row, ["ep_quant"]).replace("&nbsp;", " ")
+    assert "ROE: 32.8% <span style='opacity:.55'>12p</span> ±0" in shown
+
+
+def test_a_named_mark_carries_its_ticker_beside_it_without_a_leader_line():
+    fig = sample("calendar").plot("scatter", highlight="Sample Circuits")
+    names = [a for a in fig.layout.annotations if (a.text or "").startswith("<b>ZZ")]
+    assert names and not any(a.showarrow for a in names)
+
+
+def test_a_named_mark_s_ticker_clears_the_edge_of_its_bubble():
+    fig = sample("calendar").plot("scatter", highlight="sp500")              # the largest bubbles
+    bubbles = {(px, py): size for tr in fig.data if tr.mode == "markers" and tr.x
+               for px, py, size in zip(tr.x, tr.y, tr.marker.size)}
+    names = [a for a in fig.layout.annotations if (a.text or "").startswith("<b>ZZ")]
+    assert names and all(abs(a.xshift) > bubbles[(a.x, a.y)] / 2 * 0.7 for a in names)
+
+
+def test_the_donut_centre_is_large_for_a_count_and_steps_down_for_a_total():
+    def centre(fig):
+        return next(a.text for a in fig.layout.annotations if "font-size:13px" in (a.text or ""))
+    assert "font-size:52px" in centre(sample("calendar").plot("donut"))
+    assert "font-size:36px" in centre(sample("calendar").plot("donut", size="MARKET_CAP"))

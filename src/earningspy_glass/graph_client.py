@@ -308,8 +308,9 @@ def _layout(fig, t, title, subtitle=None, height=620):
         colorway=t["donut"],
         font=dict(family=t["body_font"], color=t["ink"], size=13),
         title=dict(
-            text=(f"<span style='font-family:{t['title_font']};font-size:21px'>"
-                  f"{title}</span>"
+            text=(f"<span style='font-family:{t['title_font']};font-size:21px"
+                  + (f";font-weight:{t['title_weight']}" if t["title_weight"] != 400 else "")
+                  + f"'>{title}</span>"
                   + (f"<br><span style='font-size:12.5px;color:{t['muted']}'>"
                      f"{subtitle}</span>" if subtitle else "")),
             # A fixed distance from the top (≈22px), not a share of the height:
@@ -318,8 +319,8 @@ def _layout(fig, t, title, subtitle=None, height=620):
         ),
         margin=dict(l=64, r=34, t=96 if subtitle else 74, b=58),
         height=height,
-        hoverlabel=dict(bgcolor=t["bg"], bordercolor=t["line"],
-                        font=dict(family=t["body_font"], size=12, color=t["ink"]),
+        hoverlabel=dict(bgcolor=t["hover_bg"] or t["bg"], bordercolor=t["hover_bg"] or t["line"],
+                        font=dict(family=t["body_font"], size=12, color=t["hover_ink"] or t["ink"]),
                         # Force left alignment. Plotly otherwise right-aligns the
                         # text for points on the right of the plot (and centres
                         # near the middle), which shifts every line independently
@@ -348,6 +349,66 @@ def _layout(fig, t, title, subtitle=None, height=620):
     return fig
 
 
+LOGO_PX = 36             # a logo's height at the top right of a chart, in pixels
+WATERMARK_PX = 120       # its height behind a scatter's points
+WATERMARK_OPACITY = 0.1  # faint, so it marks the scatter without competing with the points
+# The charts whose plot is open ground: the logo sits faintly behind their marks, where the marks
+# leave most room (a grade card's bars start at the left, so its logo goes to the right; a radar's
+# circle leaves its sides empty, so its logo sits in the left one, halfway down).
+WATERMARK_AT = {"scatter": ("left", "top"), "shift_scatter": ("left", "top"), "change_scatter": ("left", "top"),
+                "dumbbell": ("left", "top"), "bars": ("left", "top"), "compare": ("left", "top"),
+                "grade_card": ("right", "top"), "radar": ("left", "middle")}
+# A timeline's bars are solid and as tall as the data makes them, and a radar's circle has its own
+# ground, which reaches the side on a narrow chart: behind either, the logo would be cut, so there
+# the faint logo lies over them instead.
+WATERMARK_OVER = frozenset({"bars", "compare", "radar"})
+# The charts whose tiles fill the plot to its top edge and have no axis below: the logo signs off
+# under them instead, in the bottom margin.
+FOOTER_KINDS = frozenset({"treemap"})
+
+
+def logo(fig, source, theme="light", kind=None):
+    """``fig`` with ``source`` as its logo, where the theme draws logos.
+
+    ``source`` is the picture the service sent for the company a chart is about (or None);
+    a chart about a whole window passes None and gets the theme's ``brand_logo``. On a scatter, a
+    grade card, a radar or a timeline's bars (``kind``) the logo is a faint watermark; under a treemap
+    it sits small at the bottom right; on any other chart it sits small at the top right. A logo that is not an
+    https address or an embedded image is left off: it is decoration, never data.
+    """
+    t = _themes.resolve(theme)
+    picture = source if t.company_logos and source else t.brand_logo
+    if not _themes.image(picture):
+        return fig
+    height = fig.layout.height or 620
+    margin = fig.layout.margin
+    plot_height = max(height - (margin.t or 0) - (margin.b or 0), 1)
+    # Plotly centres a picture in its box, so the box is kept narrow to hold the logo at its edge.
+    if kind in WATERMARK_AT:
+        side, rise = WATERMARK_AT[kind]
+        fig.add_layout_image(source=picture, xref="paper", yref="paper", x=0.02 if side == "left" else 0.98,
+                             y=0.97 if rise == "top" else 0.5, xanchor=side, yanchor=rise, sizex=0.14,
+                             sizey=WATERMARK_PX / plot_height, sizing="contain", opacity=WATERMARK_OPACITY,
+                             layer="above" if kind in WATERMARK_OVER else "below")
+    elif kind in FOOTER_KINDS:
+        fig.add_layout_image(source=picture, xref="paper", yref="paper", x=1, y=-12 / plot_height, xanchor="right",
+                             yanchor="top", sizex=0.05, sizey=LOGO_PX / plot_height, sizing="contain",
+                             layer="above")
+    else:
+        fig.add_layout_image(source=picture, xref="paper", yref="paper", x=1, y=1, xanchor="right",
+                             yanchor="bottom", sizex=0.05, sizey=LOGO_PX / plot_height, sizing="contain",
+                             layer="above")
+    return fig
+
+
+def anchor_logo(payload):
+    """The logo the service sent for a comparison's anchor, or None."""
+    for point in payload.get("points") or []:
+        if point.get("role") == "anchor":
+            return point.get("logo")
+    return None
+
+
 def _rgba(hex_color, alpha):
     """A ``#rrggbb`` colour as an ``rgba(...)`` string — for a translucent fill."""
     h = hex_color.lstrip("#")
@@ -358,6 +419,68 @@ def _rgba(hex_color, alpha):
     except ValueError:
         return hex_color
     return f"rgba({r},{g},{b},{alpha})"
+
+
+# --- the scatters' shared marks ---------------------------------------------
+#
+# The peers and calendar scatters plot different things but draw them alike: a ticker beside its
+# mark, the corners named, and the corner where both measures read best shaded.
+
+NAME_GAP = 6        # pixels between a named bubble's edge and the corner of its ticker
+NAME_CORNERS = (("left", "bottom"), ("right", "bottom"), ("left", "top"), ("right", "top"))
+BEST_SHADE = 0.05   # the ink's strength over the corner where both measures read best: a tint, not a block
+
+
+def stepped_back(t):
+    """The marks of the companies a chart is not about, where the theme focuses one: ringed in
+    the ground and a little faint, so the focus reads first (fill them ``t["line"]`` off a scale)."""
+    return dict(line=dict(width=2, color=t["bg"]), opacity=0.7)
+
+
+FOCUS_RING = 3      # the ground's ring around a focused mark, so it stands off its neighbours
+
+
+def name_beside(fig, x, y, text, t, turn=0, mark=0, quiet=False):
+    """Write a ticker against its mark, at one of the mark's corners, with no leader line.
+
+    ``turn`` picks the corner (above right, above left, below right, below left) so neighbours
+    take turns and two close names do not stack; ``mark`` is the bubble's diameter in pixels, so
+    the name clears its edge; ``quiet`` draws a secondary name, muted and lighter. ``x`` and
+    ``y`` are in the axes' own units (log10 on a log axis, as Plotly places annotations)."""
+    across, up = NAME_CORNERS[turn % len(NAME_CORNERS)]
+    gap = NAME_GAP + mark * 0.35          # half the diameter, along the diagonal
+    fig.add_annotation(x=x, y=y, text=text if quiet else f"<b>{text}</b>", showarrow=False,
+                       xanchor=across, yanchor=up, xshift=gap if across == "left" else -gap,
+                       yshift=gap if up == "bottom" else -gap,
+                       font=dict(size=9.5 if quiet else 10, color=t["muted"] if quiet else t["ink"]),
+                       bgcolor=t["bg"], borderpad=1)
+
+
+def name_corners(fig, x_name, y_name, best, t):
+    """Name the four corners of a plane split at its middle ("HIGH ROIC · LOW P/E"), the
+    corner where both measures read best (``best``: (right?, top?), or None) in ink."""
+    sx, sy = x_name.upper(), y_name.upper()
+    for cx, cy, wx, wy in ((0, 1, "LOW", "HIGH"), (1, 1, "HIGH", "HIGH"), (0, 0, "LOW", "LOW"), (1, 0, "HIGH", "LOW")):
+        fig.add_annotation(text=f"{wx} {sx} · {wy} {sy}", xref="paper", yref="paper", x=cx, y=cy,
+                           xanchor="left" if cx == 0 else "right", yanchor="top" if cy else "bottom",
+                           xshift=8 if cx == 0 else -8, yshift=-6 if cy else 6, showarrow=False,
+                           font=dict(size=10.5, color=t["ink"] if best == (bool(cx), bool(cy)) else t["muted"]))
+
+
+# An axis reads its values as the hover does: a return as 25%, a multiple as 20x.
+_TICKS = {"percent": {"tickformat": "~%"}, "percent_fraction": {"tickformat": "~%"},
+          "percent_signed": {"tickformat": "+~%"}, "ratio_x": {"ticksuffix": "x"}}
+
+
+def axis_ticks(fmt):
+    """The tick settings that show an axis in its measure's format (none for a plain number)."""
+    return dict(_TICKS.get(fmt, {}))
+
+
+def shade_best(fig, x0, x1, y0, y1, t):
+    """Tint the corner where both measures read best, behind the marks, in data values."""
+    fig.add_shape(type="rect", xref="x", yref="y", layer="below", line=dict(width=0),
+                  x0=x0, x1=x1, y0=y0, y1=y1, fillcolor=_rgba(t["ink"], BEST_SHADE))
 
 
 # Formats for plain row columns the frame carries but the metrics{} block does
@@ -1379,6 +1502,33 @@ def _outcome_cells(block):
     return cells
 
 
+def _signed(value):
+    """A served change as a signed percent behind its arrow: ▲ a rise, ▼ a fall, ± none as shown."""
+    shown = format_value(value, "percent_signed")
+    if value is None or shown == "n.m.":
+        return shown
+    digits = shown.lstrip("+-").rstrip("%")
+    if float(digits.replace(",", "")) == 0:
+        return f"±{digits}%"
+    return ("▲" if shown.startswith("+") else "▼") + shown
+
+
+# An arrowed change in a packed block ("▲+12.3%"), coloured after padding.
+_ARROWED = re.compile(r"([▲▼±])([^&<\s]+)")
+
+
+def _paint_arrows(text, t):
+    """Colour each arrowed change: a rise and a fall at the theme's two ends, none quiet."""
+    if t is None:
+        return text
+    rise, fall = t["diverging"][-1][1], t["diverging"][0][1]
+
+    def paint(match):
+        colour = {"▲": rise, "▼": fall}.get(match.group(1), t["muted"])
+        return f"<span style='color:{colour}'>{match.group(0)}</span>"
+    return _ARROWED.sub(paint, text)
+
+
 def _change_cells(block, compact):
     """Cells for the changes block: each change as a signed percent, in a fixed order.
 
@@ -1386,12 +1536,11 @@ def _change_cells(block, compact):
     as n.m.; a change column this client has no label for still shows, under its
     own name, on the full view.
     """
-    cells = [f"{label}: {format_value(block[name], 'percent_signed')}"
+    cells = [f"{label}: {_signed(block[name])}"
              for name, label in _CHANGE_LABELS.items()
              if name in block and (not compact or name in _COMPACT_CHANGES)]
     if not compact:
-        cells += [f"{name[:-len('_CHANGE')].replace('_', ' ')}: "
-                  f"{format_value(value, 'percent_signed')}"
+        cells += [f"{name[:-len('_CHANGE')].replace('_', ' ')}: {_signed(value)}"
                   for name, value in block.items() if name not in _CHANGE_LABELS]
     return cells
 
@@ -1437,7 +1586,7 @@ def _two_column(cells, columns=2):
 
 
 def _hover(payload, point, metrics=(), grouping=DEFAULT_GROUPING,
-           view="compact", changes=False):
+           view="compact", changes=False, t=None):
     """Everything known about one company, not just what the chart encodes.
 
     A scatter positions four measures; the payload carries twenty-odd more plus
@@ -1545,7 +1694,8 @@ def _hover(payload, point, metrics=(), grouping=DEFAULT_GROUPING,
     for heading, cells in blocks:
         # Name each block, so a reader knows which group the pNN token on a row ranks against.
         lines.append(f"<span style='font-size:10.5px;opacity:.55'>{heading}</span>")
-        lines.append(_two_column(cells, columns))
+        packed = _two_column(cells, columns)
+        lines.append(_paint_arrows(packed, t) if heading == CHANGES_HEADING else packed)
 
     # The key for every mark this tooltip shows ("*" computed pre event, …), at the bottom.
     if keys:
@@ -1900,23 +2050,27 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
     # continuous hover surfaces at most, never one-per-point.
     peer = groups["peer"]
 
+    # Where the theme focuses the anchor, the peers step back: grey, ringed in the ground.
+    focus = t["anchor_focus"]
+    _peer_look = (stepped_back(t) if focus
+                  else dict(line=dict(width=0.7, color=t["line"]), opacity=0.86))
+
     def _peer_trace(members, colored):
         if not members:
             return
-        marker = dict(size=[s for _, s in members],
-                      line=dict(width=0.7, color=t["line"]), opacity=0.86)
+        marker = dict(size=[s for _, s in members], **_peer_look)
         if colored:
             marker.update(
                 color=[(p.get("values") or {}).get(color) for p, _ in members],
                 colorscale=scale, cmin=cmin, cmax=cmax)
         else:
-            marker["color"] = t["accent"]
+            marker["color"] = t["line"] if focus else t["accent"]
         fig.add_trace(go.Scatter(
             x=[_xy(p)[0] for p, _ in members],
             y=[_xy(p)[1] for p, _ in members],
             mode="markers", marker=marker,
             hovertext=[_hover(payload, p, [x, y, size, color], grouping,
-                              view=view, changes=changes) for p, _ in members],
+                              view=view, changes=changes, t=t) for p, _ in members],
             hovertemplate="%{hovertext}", showlegend=False,
         ))
 
@@ -1944,24 +2098,26 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
                 opacity=0.86,
             ),
             hovertext=[_hover(payload, p, [x, y, size, color], grouping,
-                              view=view, changes=changes) for p, _ in stale],
+                              view=view, changes=changes, t=t) for p, _ in stale],
             hovertemplate="%{hovertext}", showlegend=False,
         ))
 
-    # The anchor: identical to any peer marker — same colour-ramp value, same
-    # size, same border — so it reads truthfully on the colour scale and in the
-    # crowd. It is identified ONLY by its ticker label above it (in the anchor
-    # colour), never by recolouring or enlarging the mark.
+    # The anchor: the same size as any peer, and on a colour scale the same colour-ramp value,
+    # so it reads truthfully on the scale and in the crowd. By default only its ticker label
+    # picks it out; a theme that focuses the anchor fills it in the anchor colour, or rings it
+    # in that colour when the fill belongs to the scale.
     anchor = groups["anchor"]
     if anchor:
         avals = [(p.get("values") or {}).get(color) for p, _ in anchor] \
             if color_values else []
-        amarker = dict(size=[s for _, s in anchor],
-                       line=dict(width=0.7, color=t["line"]), opacity=0.86)
-        if avals and all(v is not None for v in avals):
+        amarker = dict(size=[s for _, s in anchor], **_peer_look)
+        on_scale = bool(avals) and all(v is not None for v in avals)
+        if on_scale:
             amarker.update(color=avals, colorscale=scale, cmin=cmin, cmax=cmax)
         else:
-            amarker["color"] = t["accent"]
+            amarker["color"] = t["anchor"] if focus else t["accent"]
+        if focus:
+            amarker.update(opacity=1, line=dict(width=FOCUS_RING, color=t["anchor"] if on_scale else t["bg"]))
         fig.add_trace(go.Scatter(
             x=[_xy(p)[0] for p, _ in anchor], y=[_xy(p)[1] for p, _ in anchor],
             mode="markers+text",
@@ -1969,12 +2125,25 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
             # — so the anchor's ticker reads as the label, not another red mark.
             text=[f"<b>{_tagged(p, [x, y])}</b>" for p, _ in anchor],
             textposition="top center",
-            textfont=dict(color=t["ink"], size=12, family=t["body_font"]),
+            textfont=dict(color=t["anchor"] if focus else t["ink"], size=14 if focus else 12,
+                          family=t["body_font"]),
             marker=amarker,
             hovertext=[_hover(payload, p, [x, y, size, color], grouping,
-                              view=view, changes=changes) for p, _ in anchor],
+                              view=view, changes=changes, t=t) for p, _ in anchor],
             hovertemplate="%{hovertext}", showlegend=False,
         ))
+
+    # Named peers and outliers carry their ticker beside the mark, as every scatter names a company.
+    drawn_size = {id(p): sz for members in groups.values() for p, sz in members}
+
+    def _axis_at(value, log):                     # Plotly places an annotation in log10 on a log axis
+        return math.log10(value) if log and value and value > 0 else value
+
+    def _name_all(points, quiet, start):
+        for i, p in enumerate(points, start):
+            px, py = _xy(p)
+            name_beside(fig, _axis_at(px, _is_log(payload, x)), _axis_at(py, _is_log(payload, y)),
+                        _tagged(p, [x, y]), t, turn=i, mark=drawn_size.get(id(p), 0), quiet=quiet)
 
     # Named peers: the closest in size among those plotted, or exactly `tickers`.
     focus_ticker = anchor_ticker or (payload.get("request") or {}).get("anchor_ticker")
@@ -1982,33 +2151,17 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
     if focus_ticker and _find(payload, focus_ticker):
         named = select_peers(payload, focus_ticker, peers=peers, tickers=tickers, among=usable)
         named = [p for p in named if p in usable]
-        if named:
-            fig.add_trace(go.Scatter(
-                x=[_xy(p)[0] for p in named], y=[_xy(p)[1] for p in named],
-                mode="text", text=[_tagged(p, [x, y]) for p in named],
-                textposition="top center",
-                textfont=dict(color=t["muted"], size=11, family=t["body_font"]),
-                hoverinfo="skip", showlegend=False,
-            ))
+        _name_all(named, quiet=False, start=0)
 
-    # Outliers: the companies stretching the axes, labelled so a reader sees why.
+    # Outliers: the companies stretching the axes, named a step quieter so a reader sees why.
     if outliers and not payload.get("only"):
         taken = {(focus_ticker or "").upper()} | {
             (p.get("ticker") or "").upper() for p in named}
         outs = [t for t in outlier_tickers([(p.get("ticker"), *_xy(p)) for p in usable],
                                            _is_log(payload, x), _is_log(payload, y))
                 if (t or "").upper() not in taken]
-        points_out = [p for p in usable if p.get("ticker") in outs]
-        if points_out:
-            fig.add_trace(go.Scatter(
-                x=[_xy(p)[0] for p in points_out], y=[_xy(p)[1] for p in points_out],
-                mode="text", text=[_tagged(p, [x, y]) for p in points_out],
-                textposition="top center",
-                textfont=dict(color=t["muted"], size=9.5, family=t["body_font"]),
-                hoverinfo="skip", showlegend=False,
-            ))
+        _name_all([p for p in usable if p.get("ticker") in outs], quiet=True, start=len(named))
 
-    _quadrant(fig, payload, x, y, t, grouping)
 
     if color_values and cmin is not None:
         fig.add_trace(go.Scatter(
@@ -2040,6 +2193,7 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
                           if not (inside(_xy(p)[0], xr, _is_log(payload, x))
                                   and inside(_xy(p)[1], yr, _is_log(payload, y))))
             zoom = (xr, yr, outside)
+    ranges = _quadrant(fig, payload, x, y, t, grouping, usable, zoom)
 
     # Who could not be placed is said on the chart, with the reason.
     left_off = _left_off_line(payload, [p for p in dropped
@@ -2055,12 +2209,12 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
     _layout(fig, t, title or f"{_label(payload, y)} vs {_label(payload, x)}",
             subtitle)
     fig.update_xaxes(title=_axis_title(payload, x, hints),
-                     type="log" if _is_log(payload, x) else "linear")
+                     type="log" if _is_log(payload, x) else "linear", **axis_ticks(_fmt(payload, x)))
     fig.update_yaxes(title=_axis_title(payload, y, hints),
-                     type="log" if _is_log(payload, y) else "linear")
-    if zoom:
-        fig.update_xaxes(range=zoom[0])
-        fig.update_yaxes(range=zoom[1])
+                     type="log" if _is_log(payload, y) else "linear", **axis_ticks(_fmt(payload, y)))
+    if ranges:
+        fig.update_xaxes(range=ranges[0])
+        fig.update_yaxes(range=ranges[1])
     _declare_named(fig, [x, y, color, size])
     return fig
 
@@ -2084,21 +2238,30 @@ def zoom_range(values, log=False):
     return [lo - pad, hi + pad]
 
 
-def _quadrant(fig, payload, x, y, t, grouping):
-    """Crosshairs at the payload's own medians, when they match these axes."""
-    reference = grouped(payload.get("reference"), grouping).get("quadrant")
-    if not reference:
-        return
-    if reference.get("x", {}).get("metric") == x:
-        value = reference["x"].get("value")
-        if value is not None:
-            fig.add_vline(x=value, line=dict(color=t["line"], width=1,
-                                             dash="dash"))
-    if reference.get("y", {}).get("metric") == y:
-        value = reference["y"].get("value")
-        if value is not None:
-            fig.add_hline(y=value, line=dict(color=t["line"], width=1,
-                                             dash="dash"))
+def _quadrant(fig, payload, x, y, t, grouping, usable, zoom):
+    """Split the plane at the payload's own medians, when they match these axes: name the corners
+    and shade the one where both measures read best, as each measure's ``higher_is_better`` says.
+
+    Returns the axis ranges to draw, (x, y), or None to let the axes fit themselves: a shaded
+    corner runs to the plot's edge, so it needs the edge fixed."""
+    reference = grouped(payload.get("reference"), grouping).get("quadrant") or {}
+    middle = [(reference.get(axis) or {}).get("value") if (reference.get(axis) or {}).get("metric") == m else None
+              for axis, m in (("x", x), ("y", y))]
+    if None in middle:
+        return zoom[:2] if zoom else None
+    better = [((payload.get("metrics") or {}).get(m) or {}).get("higher_is_better") for m in (x, y)]
+    best = tuple(better) if None not in better else None
+    name_corners(fig, _label(payload, x), _label(payload, y), best, t)
+    if not best:
+        return zoom[:2] if zoom else None
+    logs = _is_log(payload, x), _is_log(payload, y)
+    ranges = zoom[:2] if zoom else (zoom_range([(p.get("values") or {}).get(x) for p in usable], logs[0]),
+                                    zoom_range([(p.get("values") or {}).get(y) for p in usable], logs[1]))
+    if None in ranges:
+        return None
+    edge = [10 ** r[b] if log else r[b] for r, b, log in zip(ranges, (int(best[0]), int(best[1])), logs)]
+    shade_best(fig, middle[0], edge[0], middle[1], edge[1], t)
+    return ranges
 
 
 # --- treemap ----------------------------------------------------------------
@@ -2159,7 +2322,7 @@ def treemap(payload, size="market_cap", color=None, grouping=DEFAULT_GROUPING,
               for p in rows],
         textinfo="label+text",
         textfont=dict(family=t["body_font"], size=12),
-        hovertemplate=[_hover(payload, p, [size, color], grouping, view, changes)
+        hovertemplate=[_hover(payload, p, [size, color], grouping, view, changes, t=t)
                        for p in rows],
     ))
     _layout(fig, t, title or f"{_label(payload, size)} map",
@@ -2235,7 +2398,7 @@ def bar(payload, metric="roic", top=20, tickers=None, grouping=DEFAULT_GROUPING,
         text=[format_value(v, _fmt(payload, metric)) for v in values],
         textposition="outside",
         textfont=dict(size=11, color=t["muted"]),
-        hovertemplate=[_hover(payload, p, [metric], grouping, view, changes) for p in rows],
+        hovertemplate=[_hover(payload, p, [metric], grouping, view, changes, t=t) for p in rows],
     ))
     if group_of:
         # Each group named at the right edge of its block, a hairline between blocks.
@@ -2308,7 +2471,7 @@ def bar_signed(payload, metrics=("sortino", "starr"), tickers=None,
                                     else "" for p in rows],
                              fgcolor=t["bg"], size=4),
             ),
-            hovertemplate=[_hover(payload, p, [metric], grouping, view, changes) for p in rows],
+            hovertemplate=[_hover(payload, p, [metric], grouping, view, changes, t=t) for p in rows],
         ))
 
     fig.add_vline(x=0, line=dict(color=t["line"], width=1.2))
@@ -2745,7 +2908,7 @@ def dumbbell(payload, metrics=None, grouping=DEFAULT_GROUPING, theme="light",
             x=[after], y=[label], mode="markers",
             marker=dict(size=15,
                         color=t["muted"] if better is None else
-                        (t["accent"] if better else t["anchor"])),
+                        (t["accent"] if better else t["weak"] or t["anchor"])),
             hovertemplate=(f"{label} after: {after:.1f}"
                            f"<br>shift: {shifts[metric]:+.1f}<extra></extra>"),
         ))
@@ -2929,7 +3092,7 @@ def grade_card(payload, ticker=None, metrics=None, grouping=DEFAULT_GROUPING,
         grades.append(grade)
         values.append(oriented(pct, payload, metric) or 0)
         colors.append(t["muted"] if grade == "n.m." else
-                      (t["accent"] if grade in ("A+", "A", "B") else t["anchor"]))
+                      (t["accent"] if grade in ("A+", "A", "B") else t["weak"] or t["anchor"]))
         lab, v = labels[-1], values[-1]
         hovers.append(f"<b>{lab}</b><br>grade {grade}<br>oriented percentile {v:.0f}<extra></extra>"
                       if grade != "n.m." else f"<b>{lab}</b><br>not meaningful<extra></extra>")
