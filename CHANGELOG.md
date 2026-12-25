@@ -4,6 +4,13 @@ All notable changes to earningspy-glass, which uses
 [semantic versioning](https://semver.org/). Before 1.0, a breaking change raises the minor
 version. This file is written by the release process.
 
+## [1.0.1](https://github.com/earningspy-ai/earningspy-glass/compare/v1.0.0...v1.0.1) (2026-12-25)
+
+
+### Fixed
+
+* **build:** ship the signals sample, so the 1.0 package can be published ([#15](https://github.com/earningspy-ai/earningspy-glass/issues/15)) ([31600ad](https://github.com/earningspy-ai/earningspy-glass/commit/31600ad0c6aa26bb68285943f690277ae2b0e23e))
+
 ## [1.0.0](https://github.com/earningspy-ai/earningspy-glass/compare/v0.2.0...v1.0.0) (2026-12-25)
 
 
