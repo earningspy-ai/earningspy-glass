@@ -869,15 +869,24 @@ def scatter(payload, x="ep_quant", y="roic_quant", size="MARKET_CAP",
 
 
 def _quadrants(fig, payload, x, y, t):
-    """Split two industry percentiles at the industry middle (p50 on both), each corner named."""
-    fig.add_vline(x=50, line=dict(color=t["line"], width=1, dash="6px,4px"))
-    fig.add_hline(y=50, line=dict(color=t["line"], width=1, dash="6px,4px"))
+    """Name each corner of two industry percentiles split at the industry middle (p50 on both), and
+    shade the one where both measures read best: the high or low half of each axis, as its
+    ``higher_is_better`` says. No shade when either measure has no direction."""
+    better_x, better_y = _higher_is_better(payload, x), _higher_is_better(payload, y)
+    if better_x is not None and better_y is not None:
+        fig.add_shape(type="rect", xref="x", yref="y", layer="below", line=dict(width=0),
+                      x0=50, x1=100 if better_x else 0, y0=50, y1=100 if better_y else 0,
+                      fillcolor=_rgba(t["ink"], _BEST_SHADE))
     sx, sy = _short(payload, x).upper(), _short(payload, y).upper()
     for cx, cy, wx, wy in ((0, 1, "LOW", "HIGH"), (1, 1, "HIGH", "HIGH"), (0, 0, "LOW", "LOW"), (1, 0, "HIGH", "LOW")):
+        best = (better_x is not None and better_y is not None and bool(cx) == better_x and bool(cy) == better_y)
         fig.add_annotation(text=f"{wx} {sx} · {wy} {sy}", xref="paper", yref="paper", x=cx, y=cy,
                            xanchor="left" if cx == 0 else "right", yanchor="top" if cy else "bottom",
                            xshift=8 if cx == 0 else -8, yshift=-6 if cy else 6, showarrow=False,
-                           font=dict(size=10.5, color=t["muted"]))
+                           font=dict(size=10.5, color=t["ink"] if best else t["muted"]))
+
+
+_BEST_SHADE = 0.05   # the ink's strength over the corner where both measures read best: a tint, not a block
 
 
 _COMPANY_SUFFIX = re.compile(

@@ -457,12 +457,27 @@ class TestFormat:
         assert format_value(1580000, "count") == "1.58M"
 
 
-def test_two_percentiles_split_at_the_industry_middle_with_each_corner_named():
+def _best_corner(fig):
+    return [(sh.x0, sh.x1, sh.y0, sh.y1) for sh in fig.layout.shapes if sh.type == "rect" and sh.layer == "below"]
+
+
+def test_two_percentiles_shade_the_corner_where_both_read_best_with_each_corner_named():
     fig = sample("calendar").plot("scatter", x="ep_quant", y="roic_quant")
-    lines = {(sh.x0, sh.y0) for sh in fig.layout.shapes}
-    assert any(x == 50 for x, _ in lines) and any(y == 50 for _, y in lines)
-    corners = {a.text for a in fig.layout.annotations if " E/P · " in (a.text or "")}
-    assert corners == {"HIGH E/P · HIGH ROIC", "LOW E/P · HIGH ROIC", "HIGH E/P · LOW ROIC", "LOW E/P · LOW ROIC"}
+    assert _best_corner(fig) == [(50, 100, 50, 100)]                       # both higher is better
+    assert not [sh for sh in fig.layout.shapes if sh.type == "line"]     # no dashed split
+    corners = {a.text: a.font.color for a in fig.layout.annotations if " E/P · " in (a.text or "")}
+    assert set(corners) == {"HIGH E/P · HIGH ROIC", "LOW E/P · HIGH ROIC", "HIGH E/P · LOW ROIC", "LOW E/P · LOW ROIC"}
+    assert len(set(corners.values())) == 2                               # the best one stands out
+
+
+def test_a_lower_is_better_axis_moves_the_shade_to_its_low_half():
+    fig = sample("calendar").plot("scatter", x="fhs_garch_annzd_vol_quant", y="roic_quant")
+    assert _best_corner(fig) == [(50, 0, 50, 100)]
+
+
+def test_no_corner_is_shaded_when_a_measure_has_no_direction():
+    fig = sample("calendar").plot("scatter", x="debt/eq_quant", y="roic_quant")
+    assert _best_corner(fig) == []
 
 
 def test_the_calendar_treemap_draws_no_band_over_its_companies():
