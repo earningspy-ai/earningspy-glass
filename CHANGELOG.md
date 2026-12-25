@@ -4,6 +4,33 @@ All notable changes to earningspy-glass, which uses
 [semantic versioning](https://semver.org/). Before 1.0, a breaking change raises the minor
 version. This file is written by the release process.
 
+## [1.0.0](https://github.com/earningspy-ai/earningspy-glass/compare/v0.2.0...v1.0.0) (2026-12-25)
+
+
+### Added
+
+* **calendar:** each move across the report sits beside its measure, with an arrow, on a solid baseline ([b39ad23](https://github.com/earningspy-ai/earningspy-glass/commit/b39ad23844f5d9e399b0023e684d8e87f2e7ec24))
+* **calendar:** shade the corner of a percentile scatter where both measures read best, name tickers beside their marks, and read the donut's total large ([b39ad23](https://github.com/earningspy-ai/earningspy-glass/commit/b39ad23844f5d9e399b0023e684d8e87f2e7ec24))
+* **peers:** what each report changed reads with an arrow ([b39ad23](https://github.com/earningspy-ai/earningspy-glass/commit/b39ad23844f5d9e399b0023e684d8e87f2e7ec24))
+* **scatter:** the peers and calendar scatters share one style: tickers beside their marks, named corners and the best one shaded ([b39ad23](https://github.com/earningspy-ai/earningspy-glass/commit/b39ad23844f5d9e399b0023e684d8e87f2e7ec24))
+* **signals:** BUY and SELL read by shape too, no trade steps back, an unstated action is hollow, and each week is headed ([b39ad23](https://github.com/earningspy-ai/earningspy-glass/commit/b39ad23844f5d9e399b0023e684d8e87f2e7ec24))
+* **signals:** fetch and chart the gold signals and the trade sheet ([785f758](https://github.com/earningspy-ai/earningspy-glass/commit/785f758178d6fff233f619486735e7554df291d1))
+* **themes:** an earningspy theme in the brand's colours and font, with company logos and a sample chip ([b39ad23](https://github.com/earningspy-ai/earningspy-glass/commit/b39ad23844f5d9e399b0023e684d8e87f2e7ec24))
+* **themes:** theme options for title weight, hover colours, a weak-reading colour, anchor focus and logos ([b39ad23](https://github.com/earningspy-ai/earningspy-glass/commit/b39ad23844f5d9e399b0023e684d8e87f2e7ec24))
+* **ui:** cards framed in the chart's theme, with a sample or live badge ([b39ad23](https://github.com/earningspy-ai/earningspy-glass/commit/b39ad23844f5d9e399b0023e684d8e87f2e7ec24))
+
+
+### Fixed
+
+* **calendar:** the treemap loses its dark band ([b39ad23](https://github.com/earningspy-ai/earningspy-glass/commit/b39ad23844f5d9e399b0023e684d8e87f2e7ec24))
+* **peers:** the scatter's axes read a return as a percent and a multiple with an x ([b39ad23](https://github.com/earningspy-ai/earningspy-glass/commit/b39ad23844f5d9e399b0023e684d8e87f2e7ec24))
+* **timeline:** a radar's legend sits on its right, clear of the title ([b39ad23](https://github.com/earningspy-ai/earningspy-glass/commit/b39ad23844f5d9e399b0023e684d8e87f2e7ec24))
+
+
+### Internal
+
+* release 1.0.0 ([d367fa6](https://github.com/earningspy-ai/earningspy-glass/commit/d367fa670df05720e4cb470d2ce0eb78317eb297))
+
 ## [0.2.0](https://github.com/earningspy-ai/earningspy-glass/compare/v0.1.0...v0.2.0) (2026-11-29)
 
 
