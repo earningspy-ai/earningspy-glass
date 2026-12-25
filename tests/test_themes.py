@@ -241,3 +241,12 @@ def test_the_sample_chip_sits_on_the_title_s_row_above_the_subtitle():
     chip = next(a for a in fig.layout.annotations if "SAMPLE DATA" in (a.text or ""))
     plot_height = fig.layout.height - fig.layout.margin.t - fig.layout.margin.b
     assert chip.yanchor == "top" and round((chip.y - 1) * plot_height) == fig.layout.margin.t - 8
+
+
+def test_an_earningspy_calendar_highlight_steps_the_rest_back_as_the_peers_scatter_does():
+    fig = sample("calendar").plot("scatter", highlight="sp500", theme="earningspy")
+    rest, picked = [tr for tr in fig.data if tr.mode == "markers" and tr.x]
+    assert (rest.marker.color, rest.marker.line.color, rest.marker.opacity) == (EARNINGSPY.line, EARNINGSPY.bg, 0.7)
+    assert (picked.marker.color, picked.marker.line.color, picked.marker.line.width) == (EARNINGSPY.anchor, EARNINGSPY.bg, 3)
+    light = sample("calendar").plot("scatter", highlight="sp500")
+    assert next(tr for tr in light.data if tr.mode == "markers" and tr.x).marker.opacity == 0.28

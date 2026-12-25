@@ -604,8 +604,43 @@ class TestRadarSaysWhatItCannotDraw:
         assert "at the centre" in text
 
 
-def test_a_peer_s_label_sits_clear_of_its_bubble():
+def test_a_peer_s_name_sits_beside_its_bubble_clear_of_its_edge():
     from earningspy_glass import sample
     fig = sample().plot("scatter", x="ep", y="roic")
-    labels = [t for t in fig.data if t.mode == "markers+text" and t.hoverinfo == "skip"]
-    assert labels and all(t.marker.opacity == 0 and min(t.marker.size) > 0 for t in labels)
+    bubbles = {(px, py): size for tr in fig.data if tr.mode == "markers" and tr.x
+               for px, py, size in zip(tr.x, tr.y, tr.marker.size)}
+    names = [a for a in fig.layout.annotations if (a.text or "").startswith("<b>ZZ")]
+    assert names and not any(a.showarrow for a in names)
+    assert all(abs(a.xshift) > bubbles[(a.x, a.y)] / 2 * 0.7 for a in names)
+
+
+def _with_medians(pe, roic):
+    import copy
+    from earningspy_glass import sample
+    payload = copy.deepcopy(sample().payload)
+    payload["reference"] = {"industry": {"quadrant": {"x": {"metric": "pe", "value": pe},
+                                                      "y": {"metric": "roic", "value": roic}}}}
+    return payload
+
+
+def test_the_peer_scatter_shades_the_corner_where_both_measures_read_best_with_no_dashed_lines():
+    fig = plot(_with_medians(25.0, 0.15), "scatter", x="pe", y="roic")       # P/E: lower is better
+    shade, = fig.layout.shapes
+    low_pe = 10 ** fig.layout.xaxis.range[0]
+    assert (shade.x0, shade.y0, shade.y1) == (25.0, 0.15, fig.layout.yaxis.range[1])
+    assert shade.x1 == pytest.approx(low_pe) and shade.line.dash is None
+    corners = {a.text: a.font.color for a in fig.layout.annotations if " · " in (a.text or "") and a.xref == "paper"}
+    from earningspy_glass import LIGHT
+    assert corners.pop("LOW P/E (TTM) · HIGH ROIC") == LIGHT.ink
+    assert len(corners) == 3 and set(corners.values()) == {LIGHT.muted}
+
+
+def test_the_peer_scatter_draws_no_split_without_the_payload_s_medians():
+    fig = plot(_with_medians(None, 0.15), "scatter", x="pe", y="roic")
+    assert not fig.layout.shapes and fig.layout.xaxis.range is None
+    assert not [a for a in fig.layout.annotations if "HIGH ROIC" in (a.text or "")]
+
+
+def test_the_peer_scatter_shows_a_return_as_a_percent_and_a_multiple_with_an_x():
+    fig = plot(_with_medians(None, None), "scatter", x="pe", y="roic")
+    assert (fig.layout.xaxis.ticksuffix, fig.layout.yaxis.tickformat) == ("x", "~%")

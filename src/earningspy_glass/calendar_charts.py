@@ -50,6 +50,11 @@ from earningspy_glass.graph_client import (
     _theme,
     check_options,
     format_value,
+    name_beside,
+    name_corners,
+    shade_best,
+    stepped_back,
+    FOCUS_RING,
 )
 
 
@@ -813,11 +818,16 @@ def scatter(payload, x="ep_quant", y="roic_quant", size="MARKET_CAP",
         those go in their own trace — the peers scatter's lesson)."""
         if not members:
             return
-        base_opacity = 0.28 if (membership and not emphasis) else 0.86
+        # Where the theme focuses, the highlight is filled in the anchor colour and the rest step
+        # back as the peers scatter's do; otherwise the rest fade.
+        focus = bool(membership) and t["anchor_focus"]
+        look = (stepped_back(t) if focus and not emphasis else
+                dict(opacity=0.28 if (membership and not emphasis) else 0.86, line=dict(width=0.7, color=t["line"])))
+        flat = t["line"] if focus else t["accent"]
         if emphasis:
             _add(members, marker=dict(
                 size=[s for _, s in members], color=t["anchor"], opacity=1.0,
-                line=dict(width=0.7, color=t["line"])))
+                line=dict(width=FOCUS_RING, color=t["bg"]) if focus else dict(width=0.7, color=t["line"])))
             return
         if color and color_values:
             with_c = [(r, s) for r, s in members if _value(r, color) is not None]
@@ -825,15 +835,10 @@ def scatter(payload, x="ep_quant", y="roic_quant", size="MARKET_CAP",
             _add(with_c, marker=dict(
                 size=[s for _, s in with_c],
                 color=[_pos(payload, r, color) for r, _ in with_c],
-                colorscale=scale, cmin=cmin, cmax=cmax, opacity=base_opacity,
-                line=dict(width=0.7, color=t["line"])))
-            _add(without, marker=dict(
-                size=[s for _, s in without], color=t["accent"],
-                opacity=base_opacity, line=dict(width=0.7, color=t["line"])))
+                colorscale=scale, cmin=cmin, cmax=cmax, **look))
+            _add(without, marker=dict(size=[s for _, s in without], color=flat, **look))
         else:
-            _add(members, marker=dict(
-                size=[s for _, s in members], color=t["accent"],
-                opacity=base_opacity, line=dict(width=0.7, color=t["line"])))
+            _add(members, marker=dict(size=[s for _, s in members], color=flat, **look))
 
     paired = list(zip(usable, sizes))
     if membership:
@@ -856,8 +861,10 @@ def scatter(payload, x="ep_quant", y="roic_quant", size="MARKET_CAP",
             hoverinfo="skip",
         ))
 
+    drawn = {id(r): s for r, s in paired}
     _name_marks(fig, payload, usable, membership or (lambda r: True), labels,
-                lambda r: _pos(payload, r, x), lambda r: _pos(payload, r, y), t, names=names)
+                lambda r: _pos(payload, r, x), lambda r: _pos(payload, r, y), t, names=names,
+                markof=lambda r: drawn.get(id(r), 0))
     if _is_percentile_key(x) and _is_percentile_key(y):
         _quadrants(fig, payload, x, y, t)
     _layout(fig, t, title or f"{_short(payload, y)} vs {_short(payload, x)}",
@@ -873,20 +880,10 @@ def _quadrants(fig, payload, x, y, t):
     shade the one where both measures read best: the high or low half of each axis, as its
     ``higher_is_better`` says. No shade when either measure has no direction."""
     better_x, better_y = _higher_is_better(payload, x), _higher_is_better(payload, y)
-    if better_x is not None and better_y is not None:
-        fig.add_shape(type="rect", xref="x", yref="y", layer="below", line=dict(width=0),
-                      x0=50, x1=100 if better_x else 0, y0=50, y1=100 if better_y else 0,
-                      fillcolor=_rgba(t["ink"], _BEST_SHADE))
-    sx, sy = _short(payload, x).upper(), _short(payload, y).upper()
-    for cx, cy, wx, wy in ((0, 1, "LOW", "HIGH"), (1, 1, "HIGH", "HIGH"), (0, 0, "LOW", "LOW"), (1, 0, "HIGH", "LOW")):
-        best = (better_x is not None and better_y is not None and bool(cx) == better_x and bool(cy) == better_y)
-        fig.add_annotation(text=f"{wx} {sx} · {wy} {sy}", xref="paper", yref="paper", x=cx, y=cy,
-                           xanchor="left" if cx == 0 else "right", yanchor="top" if cy else "bottom",
-                           xshift=8 if cx == 0 else -8, yshift=-6 if cy else 6, showarrow=False,
-                           font=dict(size=10.5, color=t["ink"] if best else t["muted"]))
-
-
-_BEST_SHADE = 0.05   # the ink's strength over the corner where both measures read best: a tint, not a block
+    best = (better_x, better_y) if better_x is not None and better_y is not None else None
+    if best:
+        shade_best(fig, 50, 100 if better_x else 0, 50, 100 if better_y else 0, t)
+    name_corners(fig, _short(payload, x), _short(payload, y), best, t)
 
 
 _COMPANY_SUFFIX = re.compile(
@@ -930,13 +927,11 @@ def _label_bars(fig, payload, rows, membership, labels, valueof, group_col, t, n
                 valueof, lambda r: r.get("TICKER"), t, names=names)
 
 
-_NAME_GAP = 6   # pixels between a named mark's centre and the corner of its ticker
-
-
-def _name_marks(fig, payload, rows, membership, labels, xof, yof, t, names=True):
+def _name_marks(fig, payload, rows, membership, labels, xof, yof, t, names=True, markof=None):
     """Name the largest ``labels`` companies of the highlighted group: the ticker on
-    the chart, beside its mark, and "AAPL – Apple" spelled out beneath the
-    plot. Nothing is named without a highlight."""
+    the chart, beside its mark (``markof``: a row's bubble diameter, so the name clears
+    it), and "AAPL – Apple" spelled out beneath the plot. Nothing is named without a
+    highlight."""
     if not membership or not labels:
         return
     members, seen = [], set()
@@ -947,15 +942,8 @@ def _name_marks(fig, payload, rows, membership, labels, xof, yof, t, names=True)
             members.append(r)
         if len(members) == int(labels):
             break
-    # The ticker sits against its mark, no leader line; neighbours take turns at its corners
-    # (above right, above left, below right, below left) so two close names do not stack.
-    corners = [("left", "bottom"), ("right", "bottom"), ("left", "top"), ("right", "top")]
     for i, r in enumerate(members):
-        across, up = corners[i % len(corners)]
-        fig.add_annotation(x=xof(r), y=yof(r), text=f"<b>{r.get('TICKER')}</b>", showarrow=False,
-                           xanchor=across, yanchor=up, xshift=_NAME_GAP if across == "left" else -_NAME_GAP,
-                           yshift=_NAME_GAP if up == "bottom" else -_NAME_GAP,
-                           font=dict(size=10, color=t["ink"]), bgcolor=t["bg"], borderpad=1)
+        name_beside(fig, xof(r), yof(r), r.get("TICKER"), t, turn=i, mark=markof(r) if markof else 0)
     if members and names:                # names=False: the tickers alone, more room for the plot
         fig.add_annotation(
             text=" · ".join(f"<b>{r.get('TICKER')}</b> · {_short_company(r.get('COMPANY'))}"

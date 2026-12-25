@@ -510,6 +510,14 @@ def test_a_named_mark_carries_its_ticker_beside_it_without_a_leader_line():
     assert names and not any(a.showarrow for a in names)
 
 
+def test_a_named_mark_s_ticker_clears_the_edge_of_its_bubble():
+    fig = sample("calendar").plot("scatter", highlight="sp500")              # the largest bubbles
+    bubbles = {(px, py): size for tr in fig.data if tr.mode == "markers" and tr.x
+               for px, py, size in zip(tr.x, tr.y, tr.marker.size)}
+    names = [a for a in fig.layout.annotations if (a.text or "").startswith("<b>ZZ")]
+    assert names and all(abs(a.xshift) > bubbles[(a.x, a.y)] / 2 * 0.7 for a in names)
+
+
 def test_the_donut_centre_is_large_for_a_count_and_steps_down_for_a_total():
     def centre(fig):
         return next(a.text for a in fig.layout.annotations if "font-size:13px" in (a.text or ""))
