@@ -55,7 +55,7 @@ CALENDAR_CONTROLS = {
     "radar": ("tickers", "metrics", "sector", "sp500"),
 }
 TIMELINE_CONTROLS = {
-    "bars": ("measures", "last"),
+    "bars": ("measures", "versus", "versus_as", "last"),
     "compare": ("measure", "last"),
     "radar": ("metrics", "quarters"),
 }
@@ -75,7 +75,7 @@ SHEET_CONTROLS = {
     "outcome_by_action": ("outcome", "by", "phase", "action", *_ROWS),
 }
 # A choice whose empty value means "all": the chart's argument is then left out.
-_CHOICES = ("phase", "action", "generation", "source", "quarter", "week", "highlight")
+_CHOICES = ("phase", "action", "generation", "source", "quarter", "week", "highlight", "versus")
 _DONUT_MODES = {Peers: ["market_cap", "profitability"], Calendar: ["sector", "industry", "MARKET_CAP"]}
 _LABELS = {"x": "X", "y": "Y", "metric": "Measure", "metrics": "Measures", "measure": "Measure",
            "measures": "Measures", "tickers": "Companies", "top": "How many", "mode": "Split by",
@@ -83,7 +83,7 @@ _LABELS = {"x": "X", "y": "Y", "metric": "Measure", "metrics": "Measures", "meas
            "last": "Quarters", "quarters": "Quarters", "outcome": "Outcome", "by": "Split by", "phase": "Phase",
            "action": "Action", "generation": "Generation", "source": "Source", "quarter": "Quarter", "week": "Week",
            "market_cap": "Market cap", "avg_volume": "Avg volume", "prev_close": "Previous close",
-           "vix_pre_2w": "VIX 2w before"}
+           "vix_pre_2w": "VIX 2w before", "versus": "Beside the bars", "versus_as": "Drawn as"}
 _ALL_SECTORS = "All sectors"
 
 
@@ -298,6 +298,13 @@ def _control(chart, name):
                               value=_ALL_SECTORS, label=label)
     if name == "sp500":
         return mo.ui.checkbox(label=label)
+    if name == "versus":                  # empty: the market regime keeps the right axis
+        options = {"The market (VIX)": "", **_measures(source)}
+        return mo.ui.dropdown(options, value=_pick(options, params.get(name)) or "The market (VIX)", label=label,
+                              searchable=True)
+    if name == "versus_as":
+        options = {"Line": "line", "Bars": "bars"}
+        return mo.ui.radio(options, value=_pick(options, params.get(name)) or "Line", label=label, inline=True)
     if name in ("last", "quarters"):
         return mo.ui.slider(2, 10, value=params.get(name) or (5 if name == "last" else 3), label=label)
     raise ChartError(f"no control named {name!r}; the controls are {', '.join(_LABELS)}.")

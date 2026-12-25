@@ -63,6 +63,15 @@ def test_a_timeline_card_draws_its_own_method(timeline):
         assert figure(chart, controls(chart).value).layout.title.text
 
 
+def test_a_timeline_bars_card_sets_a_measure_beside_the_bars_or_keeps_the_market(timeline):
+    chart = Chart("b", "EPS", timeline, "bars", {"measures": "EPS"})
+    values = controls(chart).value
+    assert (values["versus"], values["versus_as"]) == ("", "line")
+    assert any(tr.name == "VIX 2w pre-report" for tr in figure(chart, values).data)
+    drawn = figure(chart, {**values, "versus": "ROIC", "versus_as": "bars"})
+    assert [(tr.type, tr.yaxis) for tr in drawn.data if tr.name == "ROIC"] == [("bar", "y2")]
+
+
 def test_every_card_has_its_fold_and_draws_its_chart(peers):
     chart = Chart("s", "Value against quality", peers, "scatter", {"x": "pe", "y": "roic"})
     shown = _text(card(chart, controls(chart)))

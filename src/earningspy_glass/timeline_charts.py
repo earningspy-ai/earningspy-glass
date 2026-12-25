@@ -36,6 +36,7 @@ from earningspy_glass.graph_client import (
     _layout,
     _rgba,
     _theme,
+    axis_ticks,
     format_value,
 )
 
@@ -364,7 +365,7 @@ def gaps(payload, measures, last=None):
 
 
 def bars(payload, measures, show_dates=False, theme="light", title=None, regime=False,
-         last=None, **_):
+         last=None, versus=None, versus_as="line", **_):
     """One or several measures for this company across its quarters.
 
     Value on Y, quarter on X, oldest left. One measure reads as "how has this
@@ -395,94 +396,141 @@ def bars(payload, measures, show_dates=False, theme="light", title=None, regime=
     >>> es.timeline("AAPL", view="calendar_quant").bars(
     ...     ["ROIC_QUANT", "EPS_QUANT", "FCF_QUANT"])            # head to head
     >>> es.timeline("AAPL").bars("EPS", regime=True)              # + market at each report
+    >>> es.timeline("AAPL").bars("EPS", versus="ROIC")            # + ROIC, on its own axis
+    >>> es.timeline("AAPL").bars("EPS", versus="ROIC", versus_as="bars")
     """
     t = _theme(theme)
     if isinstance(measures, str):
         measures = [measures]
     if not measures:
         return _empty("name at least one measure to plot", t, title)
-    require_served(payload, *measures)
+    if versus_as not in ("line", "bars"):
+        raise ChartError(f"versus_as is 'line' or 'bars'; got {versus_as!r}.")
+    require_served(payload, *measures, *([versus] if versus else []))
     measures = [_resolve(payload, m) for m in measures]
     _assert_one_family(payload, measures)
+    versus = _resolve(payload, versus) if versus else None
+    if versus in measures:
+        raise ChartError(f"{_short(payload, versus)} is already a bar; pick another measure to set beside it.")
+    if versus and regime:
+        raise ChartError("the market regime and a versus measure would both take the right axis; "
+                         "pass regime=False to set a measure beside the bars, or leave versus out.")
     if regime and not _regime.carried(_rows(payload)):
         raise ChartError("the market regime is not on this timeline — this view or API version "
                          "does not serve MARKET_STATE / VIX_TERM / VIX_PRE_2W. Run describe() to see "
                          "what it carries.")
 
-    series = {m: _series(payload, m) for m in measures}
+    drawn = measures + ([versus] if versus else [])
+    series = {m: _series(payload, m) for m in drawn}
     present = sorted({q for s in series.values() for q in s})
     if not present:
         return _empty("no quarter carries a value for "
-                      f"{', '.join(_short(payload, m) for m in measures)}",
+                      f"{', '.join(_short(payload, m) for m in drawn)}",
                       t, title)
     quarters = _span(payload, present, last)
     present = [q for q in present if q in quarters]
     rows_by_q = _rows_by_quarter(payload)
 
     percentile = _family(payload, measures[0]) == "percentile"
-    # Full height for a null slot's ghost (see below): the axis top on a
-    # percentile chart (0-100), else the tallest real value.
-    ghost_h = 100 if percentile else max(
-        (v for s in series.values() for v in s.values()
-         if isinstance(v, (int, float))), default=1)
+    # A versus measure in the bars' unit shares their axis; any other takes its own, on the right.
+    own_axis = bool(versus) and _family(payload, versus) != _family(payload, measures[0])
+
+    def ghost_height(ms):
+        # Full height for a null slot's ghost (see _add_bars): the axis top on a
+        # percentile chart (0-100), else the tallest real value.
+        if _family(payload, ms[0]) == "percentile":
+            return 100
+        return max((v for m in ms for v in series[m].values() if isinstance(v, (int, float))), default=1)
 
     fig = go.Figure()
     palette = t["series"]
-    for i, m in enumerate(measures):
-        s = series[m]
-        og = f"m{i}"   # one offset group per measure, so its real bar and its
-                       # null-slot ghost share the same slot in the grouped chart.
-        # The hover carries the WHOLE frame for that quarter — every measure the
-        # row holds, not just this bar's — with the charted measures emphasised.
-        fig.add_trace(go.Bar(
-            name=_short(payload, m), offsetgroup=og,
-            x=quarters,
-            y=[s.get(q) for q in quarters],   # None -> empty slot
-            marker=dict(color=palette[i % len(palette)],
-                        line=dict(width=0.4, color=t["line"])),
-            hovertext=[_row_hover(payload, q, rows_by_q.get(q), measures)
-                       for q in quarters],
+    left = measures + ([versus] if versus and not own_axis and versus_as == "bars" else [])
+    for i, m in enumerate(left):
+        _add_bars(fig, payload, m, i, quarters, series[m], drawn, rows_by_q, ghost_height(left), t)
+    if versus and own_axis and versus_as == "bars":
+        _add_bars(fig, payload, versus, len(measures), quarters, series[versus], drawn, rows_by_q,
+                  ghost_height([versus]), t, yaxis="y2")
+    if versus and versus_as == "line":
+        colour = palette[len(measures) % len(palette)]
+        fig.add_trace(go.Scatter(
+            name=_short(payload, versus), x=quarters, y=[series[versus].get(q) for q in quarters],
+            yaxis="y2" if own_axis else "y", mode="lines+markers", connectgaps=False,   # a gap stays a gap
+            line=dict(color=colour, width=2), marker=dict(size=8, color=colour, line=dict(width=1, color=t["bg"])),
+            hovertext=[_row_hover(payload, q, rows_by_q.get(q), drawn) for q in quarters],
             hovertemplate="%{hovertext}",
         ))
-
-        # A quarter whose value is null renders no bar, and a bar with no height
-        # has nothing to hover — a not-ranked quarter would be a silent gap. So in
-        # each null slot draw a near-invisible full-height ghost in the SAME
-        # offset group, carrying the same whole-frame hover: the reader sees the
-        # quarter exists, gets the "not ranked" note, and never meets a dead patch
-        # of chart. It sits only where the real bar is absent.
-        gaps = [q for q in quarters if s.get(q) is None]
-        if gaps:
-            fig.add_trace(go.Bar(
-                offsetgroup=og, showlegend=False,
-                x=gaps, y=[ghost_h] * len(gaps),
-                marker=dict(color="rgba(0,0,0,0.001)", line=dict(width=0)),
-                hovertext=[_row_hover(payload, q, rows_by_q.get(q), measures)
-                           for q in gaps],
-                hovertemplate="%{hovertext}",
-            ))
 
     subtitle = _bars_subtitle(payload, measures, len(present))
     if regime:
         subtitle = " · ".join(b for b in (subtitle, _add_regime(fig, quarters, rows_by_q, t)) if b)
+    if own_axis:
+        subtitle = f"{subtitle} · {_short(payload, versus)} on the right axis"
     _layout(fig, t,
-            title or _bars_title(payload, measures),
+            title or _bars_title(payload, drawn),
             subtitle,
-            height=_fit_height(payload, quarters, rows_by_q, measures))
+            height=_fit_height(payload, quarters, rows_by_q, drawn))
     fig.update_xaxes(tickvals=quarters,
                      ticktext=_axis_labels(quarters, payload, show_dates),
                      tickangle=0)
     # The bars' own axis only: the market regime's VIX axis keeps its title and scale.
-    fig.update_layout(yaxis=dict(title=_short(payload, measures[0]) if len(measures) == 1
-                                 else None,
-                                 range=[0, 100] if percentile else None))
+    fig.update_layout(yaxis=dict(title=_short(payload, measures[0]) if len(measures) == 1 and not
+                                 (versus and not own_axis) else None,
+                                 range=[0, 100] if percentile else None,
+                                 **axis_ticks(_fmt(payload, measures[0]))))
+    if own_axis:
+        colour = palette[len(measures) % len(palette)]
+        fig.update_layout(yaxis2=dict(
+            title=dict(text=_short(payload, versus), font=dict(color=colour), standoff=10), overlaying="y",
+            side="right", automargin=True, showgrid=False, tickmode="auto", tickfont=dict(color=colour),
+            rangemode="tozero",                     # from zero, as the bars and the market regime's axis are
+            range=[0, 100] if _family(payload, versus) == "percentile" else None,
+            **axis_ticks(_fmt(payload, versus))))
     fig.update_layout(
         barmode="group",
-        showlegend=len(measures) > 1,
+        showlegend=len(drawn) > 1,
         legend=dict(orientation="h", y=1.04, x=0, font=dict(size=11,
                     color=t["muted"])),
     )
     return fig
+
+
+def _add_bars(fig, payload, m, i, quarters, s, drawn, rows_by_q, ghost_h, t, yaxis="y"):
+    """One measure's bars, in the ``i``-th series colour, on ``yaxis``.
+
+    Every bar of every axis shares one alignment group, so bars on the right axis
+    stand beside the left axis's in each quarter instead of over them."""
+    og = f"m{i}"   # one offset group per measure, so its real bar and its
+                   # null-slot ghost share the same slot in the grouped chart.
+    palette = t["series"]
+    # The hover carries the WHOLE frame for that quarter — every measure the
+    # row holds, not just this bar's — with the charted measures emphasised.
+    fig.add_trace(go.Bar(
+        name=_short(payload, m), offsetgroup=og, alignmentgroup="quarters", yaxis=yaxis,
+        x=quarters,
+        y=[s.get(q) for q in quarters],   # None -> empty slot
+        marker=dict(color=palette[i % len(palette)],
+                    line=dict(width=0.4, color=t["line"])),
+        hovertext=[_row_hover(payload, q, rows_by_q.get(q), drawn)
+                   for q in quarters],
+        hovertemplate="%{hovertext}",
+    ))
+
+    # A quarter whose value is null renders no bar, and a bar with no height
+    # has nothing to hover — a not-ranked quarter would be a silent gap. So in
+    # each null slot draw a near-invisible full-height ghost in the SAME
+    # offset group, carrying the same whole-frame hover: the reader sees the
+    # quarter exists, gets the "not ranked" note, and never meets a dead patch
+    # of chart. It sits only where the real bar is absent.
+    gaps = [q for q in quarters if s.get(q) is None]
+    if gaps:
+        fig.add_trace(go.Bar(
+            offsetgroup=og, alignmentgroup="quarters", yaxis=yaxis, showlegend=False,
+            x=gaps, y=[ghost_h] * len(gaps),
+            marker=dict(color="rgba(0,0,0,0.001)", line=dict(width=0)),
+            hovertext=[_row_hover(payload, q, rows_by_q.get(q), drawn)
+                       for q in gaps],
+            hovertemplate="%{hovertext}",
+        ))
 
 
 def _add_regime(fig, quarters, rows_by_q, t):
