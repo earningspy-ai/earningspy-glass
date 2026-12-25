@@ -365,3 +365,61 @@ class TestDescribe:
 def test_a_radar_lists_its_quarters_down_the_right_clear_of_the_title():
     legend = sample("timeline").radar().layout.legend
     assert (legend.orientation, legend.xanchor, legend.x) == ("v", "left", 1.02)
+
+
+# --- a measure beside the bars (versus) ----------------------------------------
+
+def _drawn(fig, name):
+    return [tr for tr in fig.data if tr.name == name]
+
+
+def test_a_versus_measure_takes_the_right_axis_as_a_line_in_place_of_the_market():
+    fig = sample("timeline").bars("EPS", versus="ROIC")
+    line, = _drawn(fig, "ROIC")
+    assert (line.type, line.yaxis, line.mode) == ("scatter", "y2", "lines+markers")
+    assert (fig.layout.yaxis2.title.text, fig.layout.yaxis2.tickformat, fig.layout.yaxis.tickprefix) == ("ROIC", "~%", "$")
+    assert "ROIC on the right axis" in fig.layout.title.text
+    assert not _drawn(fig, "VIX 2w pre-report")
+
+
+def test_a_versus_measure_can_stand_as_bars_beside_the_others():
+    fig = sample("timeline").bars("EPS", versus="ROIC", versus_as="bars")
+    eps, roic = (_drawn(fig, n)[0] for n in ("EPS", "ROIC"))
+    assert (roic.type, roic.yaxis) == ("bar", "y2")
+    assert eps.alignmentgroup == roic.alignmentgroup and eps.offsetgroup != roic.offsetgroup
+
+
+def test_a_versus_measure_in_the_bars_unit_shares_their_axis():
+    fig = sample("timeline").bars("EPS_QUANT", versus="FCF_QUANT")
+    assert _drawn(fig, "FCF pctile")[0].yaxis == "y" and "yaxis2" not in fig.to_dict()["layout"]
+
+
+def test_a_missing_versus_value_is_a_gap_and_a_note():
+    tl = sample("timeline")
+    row = tl.payload["data"][1]
+    row["ROIC"] = None
+    fig = tl.bars("EPS", versus="ROIC")
+    line, = _drawn(fig, "ROIC")
+    assert None in line.y and line.connectgaps is False
+    assert any(n["detail"].startswith("No ROIC for") for n in tl.warnings())
+
+
+@pytest.mark.parametrize("kwargs, words", [
+    ({"versus": "EPS"}, "already a bar"),
+    ({"versus": "ROIC", "regime": True}, "both take the right axis"),
+    ({"versus": "ROIC", "versus_as": "area"}, "'line' or 'bars'"),
+])
+def test_a_versus_measure_that_cannot_be_drawn_is_refused(kwargs, words):
+    with pytest.raises(ChartError, match=words):
+        sample("timeline").bars("EPS", **kwargs)
+
+
+def test_the_recipe_carries_the_versus_measure():
+    from earningspy_glass import recipe
+    params = recipe(sample("timeline").bars("EPS", versus="ROIC", versus_as="bars"))["params"]
+    assert (params["versus"], params["versus_as"], params["regime"]) == ("ROIC", "bars", False)
+
+
+def test_a_money_axis_reads_in_dollars_with_billions_as_b():
+    fig = sample("timeline").bars("EPS", versus="FCF")
+    assert (fig.layout.yaxis2.tickprefix, fig.layout.yaxis2.exponentformat) == ("$", "B")
