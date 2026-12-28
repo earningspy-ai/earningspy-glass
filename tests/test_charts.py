@@ -666,10 +666,10 @@ def test_a_wide_log_axis_reads_one_two_five_with_no_stray_digits():
     from earningspy_glass import sample
     peers = sample()
     caps = [p["values"]["market_cap"] for p in peers.payload["points"] if p["values"].get("market_cap")]
-    shown = [t for _, t in _shown_ticks(peers.plot("scatter", x="market_cap", y="roic").layout.xaxis, caps)]
-    assert shown[:3] == ["1B", "2B", "5B"]
+    shown = [t.lstrip("$") for _, t in _shown_ticks(peers.plot("scatter", x="market_cap", y="roic").layout.xaxis, caps)]
+    assert shown[:3] == ["1B", "2B", "5B"]                       # with or without the money axis's $
     bar = peers.plot("bar", metric="market_cap").layout.xaxis
-    assert bar.type == "log" and "10B" in bar.ticktext
+    assert bar.type == "log" and "10B" in [t.lstrip("$") for t in bar.ticktext]
 
 
 def test_a_log_axis_too_narrow_for_three_round_ticks_keeps_plotly_s_own():
