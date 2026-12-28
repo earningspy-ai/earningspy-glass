@@ -644,3 +644,34 @@ def test_the_peer_scatter_draws_no_split_without_the_payload_s_medians():
 def test_the_peer_scatter_shows_a_return_as_a_percent_and_a_multiple_with_an_x():
     fig = plot(_with_medians(None, None), "scatter", x="pe", y="roic")
     assert (fig.layout.xaxis.ticksuffix, fig.layout.yaxis.tickformat) == ("x", "~%")
+
+
+def _shown_ticks(axis, values):
+    lo, hi = min(values), max(values)
+    return [(v, t) for v, t in zip(axis.tickvals, axis.ticktext) if lo <= v <= hi]
+
+
+def test_a_log_axis_is_gridded_at_even_distances_on_labelled_values():
+    import math
+    from earningspy_glass import sample
+    peers = sample()
+    pe = [p["values"]["pe"] for p in peers.payload["points"] if (p["values"].get("pe") or 0) > 0]
+    shown = _shown_ticks(peers.plot("scatter", x="pe", y="roic").layout.xaxis, pe)
+    steps = [math.log10(b[0] / a[0]) for a, b in zip(shown, shown[1:])]
+    assert len(shown) >= 3 and max(steps) - min(steps) < 0.015   # one ratio between every gridline, give or take rounding
+    assert all(t.endswith("x") for _, t in shown)
+
+
+def test_a_wide_log_axis_reads_one_two_five_with_no_stray_digits():
+    from earningspy_glass import sample
+    peers = sample()
+    caps = [p["values"]["market_cap"] for p in peers.payload["points"] if p["values"].get("market_cap")]
+    shown = [t for _, t in _shown_ticks(peers.plot("scatter", x="market_cap", y="roic").layout.xaxis, caps)]
+    assert shown[:3] == ["1B", "2B", "5B"]
+    bar = peers.plot("bar", metric="market_cap").layout.xaxis
+    assert bar.type == "log" and "10B" in bar.ticktext
+
+
+def test_a_log_axis_too_narrow_for_three_round_ticks_keeps_plotly_s_own():
+    from earningspy_glass.graph_client import log_ticks
+    assert log_ticks([20.0, 21.5]) == {} and log_ticks([None, -3]) == {}
