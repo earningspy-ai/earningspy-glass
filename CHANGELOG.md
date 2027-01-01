@@ -5,6 +5,23 @@ All notable changes to earningspy-glass, which uses
 (before 1.0 it raised the minor). 1.0.0 and 1.0.1 were tagged but never published, so 1.0.2
 is the first 1.x on PyPI. This file is written by the release process.
 
+## [1.1.0](https://github.com/earningspy-ai/earningspy-glass/compare/v1.0.2...v1.1.0) (2027-01-01)
+
+
+### Added
+
+* **timeline:** set any measure beside the bars, on its own axis, as a line or as bars ([84be5f2](https://github.com/earningspy-ai/earningspy-glass/commit/84be5f2a7aeb3afb020482ce9f9a3f186cc44aec))
+* **ui:** a Reset on every card, the other cards keep the reader's choices ([84be5f2](https://github.com/earningspy-ai/earningspy-glass/commit/84be5f2a7aeb3afb020482ce9f9a3f186cc44aec))
+* **ui:** the measures of a timeline's bars follow the pick, offering only those on its scale ([84be5f2](https://github.com/earningspy-ai/earningspy-glass/commit/84be5f2a7aeb3afb020482ce9f9a3f186cc44aec))
+* **ui:** the timeline bars card sets the market, any measure or nothing beside the bars ([84be5f2](https://github.com/earningspy-ai/earningspy-glass/commit/84be5f2a7aeb3afb020482ce9f9a3f186cc44aec))
+
+
+### Fixed
+
+* **charts:** money axes read in dollars, with billions as B ([84be5f2](https://github.com/earningspy-ai/earningspy-glass/commit/84be5f2a7aeb3afb020482ce9f9a3f186cc44aec))
+* **peers:** grid a log axis at even distances, on labelled values ([#21](https://github.com/earningspy-ai/earningspy-glass/issues/21)) ([27a888d](https://github.com/earningspy-ai/earningspy-glass/commit/27a888d35a9dcae884cd11a63612d4c81d039501))
+* **timeline:** keep a P/E multiple off a ratio's axis ([#23](https://github.com/earningspy-ai/earningspy-glass/issues/23)) ([4cf2764](https://github.com/earningspy-ai/earningspy-glass/commit/4cf2764f4655a14202a285d93565a55419484f73))
+
 ## [1.0.2](https://github.com/earningspy-ai/earningspy-glass/compare/v1.0.1...v1.0.2) (2026-12-25)
 
 
