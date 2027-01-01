@@ -19,7 +19,7 @@ notebook. Importing ``earningspy_glass`` never imports this module or marimo.
 """
 
 import inspect
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import marimo as mo
 
@@ -30,6 +30,7 @@ from earningspy_glass.errors import ChartError, EarningSpyError
 from earningspy_glass.filters import Filter, earnings_week
 from earningspy_glass.graph_client import available_metrics
 from earningspy_glass.themes import resolve
+from earningspy_glass.timeline_charts import _family as _scale
 
 # The controls each chart kind offers, by what it draws from. A control named here is built from
 # the payload; anything else a Chart passes stays fixed.
@@ -250,13 +251,24 @@ def _signals_control(chart, name):
         stops = _extent(payload, _RANGE_CONTROLS[name])
         if len(stops) < 2:
             return mo.ui.range_slider(0, 1, value=[0, 1], label=f"{label} (not served)", disabled=True)
-        return mo.ui.range_slider(steps=stops, value=_ends(stops), label=label, show_value=True)
+        held = params.get(name)
+        start = list(held) if held and len(held) == 2 and all(v in stops for v in held) else _ends(stops)
+        return mo.ui.range_slider(steps=stops, value=start, label=label, show_value=True)
     return None
 
 
 # --- controls -----------------------------------------------------------------------------------
 
-def _control(chart, name):
+def _same_scale(source, options, picked):
+    """The measures that share a scale with the picked ones, all of them while none is picked: the
+    timeline's bars refuse to group measures that do not."""
+    scales = {_scale(source.payload, key) for key in picked}
+    if len(scales) != 1:
+        return options
+    return {label: key for label, key in options.items() if _scale(source.payload, key) in scales}
+
+
+def _control(chart, name, on_pick=None):
     source, params = chart.source, chart.params
     label = _LABELS.get(name, name)
     if _family(source) in (Signals, Sheet):
@@ -271,7 +283,16 @@ def _control(chart, name):
         options = _measures(source, percentiles_only=chart.kind == "radar")
         wanted = params.get(name) or []
         wanted = [wanted] if isinstance(wanted, str) else wanted
-        return mo.ui.multiselect(options, value=[v for v in (_pick(options, w) for w in wanted) if v], label=label)
+        picked = [options[v] for v in (_pick(options, w) for w in wanted) if v]
+        if on_pick is None or _family(source) is not Timeline or chart.kind != "bars":
+            return mo.ui.multiselect(options, value=[_pick(options, k) for k in picked], label=label)
+        # The list follows the pick: once a measure is in, only those sharing its scale are offered.
+        shown = _same_scale(source, options, picked)
+
+        def follow(now):
+            if set(_same_scale(source, options, now).values()) != set(shown.values()):
+                on_pick(name, now)
+        return mo.ui.multiselect(shown, value=[_pick(shown, k) for k in picked], label=label, on_change=follow)
     if name == "tickers":
         options = _companies(source)
         return mo.ui.multiselect(options, value=[t for t in (params.get("tickers") or []) if t in options],
@@ -294,10 +315,11 @@ def _control(chart, name):
                               label=label)
     if name == "sector":
         rows = source.payload.get("data") or []
-        return mo.ui.dropdown([_ALL_SECTORS, *sorted({r["SECTOR"] for r in rows if r.get("SECTOR")})],
-                              value=_ALL_SECTORS, label=label)
+        sectors = [_ALL_SECTORS, *sorted({r["SECTOR"] for r in rows if r.get("SECTOR")})]
+        return mo.ui.dropdown(sectors, value=params.get(name) if params.get(name) in sectors else _ALL_SECTORS,
+                              label=label)
     if name == "sp500":
-        return mo.ui.checkbox(label=label)
+        return mo.ui.checkbox(value=bool(params.get(name)), label=label)
     if name == "versus":                  # empty: the market regime keeps the right axis
         options = {"The market (VIX)": "", **_measures(source)}
         return mo.ui.dropdown(options, value=_pick(options, params.get(name)) or "The market (VIX)", label=label,
@@ -310,22 +332,127 @@ def _control(chart, name):
     raise ChartError(f"no control named {name!r}; the controls are {', '.join(_LABELS)}.")
 
 
-def controls(chart: Chart):
-    """The card's widgets, as a marimo dictionary: Chart | Table, and the kind's own controls."""
-    widgets = {"view": mo.ui.radio(["Chart", "Table"], value="Chart", inline=True)}
+def _offers(widget, held):
+    """Whether a widget can show the reader's earlier pick, read from what it offers (its options,
+    its stops, its bounds), never from its value: marimo forbids reading that in the cell that built it."""
+    options = getattr(widget, "options", None)
+    if isinstance(options, dict):
+        offered = list(options.values())
+        return all(h in offered for h in held) if isinstance(held, (list, tuple)) else held in offered
+    if isinstance(widget, mo.ui.range_slider):
+        return isinstance(held, (list, tuple)) and len(held) == 2 and all(h in widget.steps for h in held)
+    if isinstance(widget, mo.ui.checkbox):
+        return isinstance(held, bool)
+    if isinstance(widget, mo.ui.slider):
+        return isinstance(held, (int, float)) and widget.start <= held <= widget.stop
+    return False
+
+
+def _seeded(chart, name, held, on_pick=None):
+    """The widget for ``name`` at the reader's earlier pick, or at its default where the data no
+    longer offers that pick (a sector the new rows lack, a measure this view does not serve)."""
+    if not _offers(_control(chart, name), held):
+        return _control(chart, name, on_pick)
+    return _control(replace(chart, params={**chart.params, name: held}), name, on_pick)
+
+
+def controls(chart: Chart, values: dict = None):
+    """The card's widgets, as a marimo dictionary: Chart | Table, and the kind's own controls.
+
+    Args:
+        chart: the card.
+        values: the card's earlier picks (``controls_for(...)[chart.key].value``): each widget starts
+            at its pick instead of its default, and at its default where the data no longer offers
+            that pick. None: every widget at its default.
+    """
+    return _controls(chart, values)
+
+
+def _controls(chart, values, on_reset=None, on_pick=None):
+    """:func:`controls`, with the card's «Reset» when ``on_reset`` is given, and a measures list that
+    follows the pick when ``on_pick`` is (both need the notebook to rebuild the widgets)."""
+    values = values or {}
+    view = values.get("view") if values.get("view") in ("Chart", "Table") else "Chart"
+    widgets = {"view": mo.ui.radio(["Chart", "Table"], value=view, inline=True)}
     if chart.source is not None:
         for name in _control_names(chart):
-            widgets[name] = _control(chart, name)
+            widgets[name] = (_seeded(chart, name, values[name], on_pick) if name in values
+                             else _control(chart, name, on_pick))
+        if on_reset is not None:
+            widgets[_RESET] = mo.ui.button(value=0, on_click=lambda presses: presses + 1, label="↺ Reset",
+                                           kind="neutral", tooltip="Put this chart's controls back",
+                                           on_change=lambda _: on_reset())
     return mo.ui.dictionary(widgets)
 
 
-def controls_for(charts: list):
+_RESET = "reset"   # the card's Reset button, among its widgets: never an argument of its chart
+
+
+def _picks(values):
+    """A card's picks without its Reset button's count of presses."""
+    return {name: value for name, value in (values or {}).items() if name != _RESET}
+
+
+def controls_for(charts: list, values: dict = None, reset=None):
     """Every card's widgets in one marimo dictionary, keyed by the card.
 
     Bind it to a name in its own cell and draw the cards in another: a reader's change then
     redraws the dashboard without fetching again. ``charts`` may group cards in lists.
+
+    ``values`` (keyed by card, as ``controls_for(...).value``) starts each card where the reader
+    left it. ``reset`` is the pair ``mo.state({}, allow_self_loops=True)`` returns. With it, each card
+    with data has a «Reset» beside its controls that puts them back to their defaults and leaves
+    every other card as the reader set it; a Reset on a card already at its defaults does nothing.
+    With it too, the measures of a timeline's bars follow the pick: once one is in, the list offers
+    only those that share its scale, and all of them again once none is. A marimo widget cannot
+    change in place, so both build every card again, each at its ``values``::
+
+        # cell 1: what asks for a rebuild, and the picks kept between rebuilds
+        get_reset, set_reset = mo.state({}, allow_self_loops=True)
+        held = {}
+
+        # cell 2: the controls, rebuilt only when a Reset or a new scale asks for it
+        ui = controls_for(cards, values=held, reset=(get_reset, set_reset))
+
+        # cell 3: keep what the reader picked, and draw the cards
+        held.update(ui.value)
+        grid(cards, ui)
+
+    Raises:
+        ChartError: the state lets no cell rerun itself; the rebuild would never happen.
     """
-    return mo.ui.dictionary({chart.key: controls(chart) for chart in _cards(charts)})
+    values = values if values is not None else {}
+    cards = list(_cards(charts))
+    if reset is None:
+        return mo.ui.dictionary({chart.key: _controls(chart, _picks(values.get(chart.key))) for chart in cards})
+    get_reset, set_reset = reset
+    if getattr(get_reset, "allow_self_loops", True) is False:
+        # The rebuild is asked from a widget of this cell, and marimo reruns no cell for its own asking.
+        raise ChartError("controls_for needs mo.state({}, allow_self_loops=True) to rebuild the cards; "
+                         "create the state that way.")
+    asked = get_reset()
+    # Emptied in place, without asking again: a later rebuild for another reason resets nothing.
+    pressed = asked.pop(_RESET, None) if isinstance(asked, dict) else None
+    # Each card's widgets at their defaults, read only when a Reset is pressed: outside this cell,
+    # where marimo lets a widget's value be read.
+    defaults = {chart.key: controls(chart) for chart in cards if chart.source is not None}
+
+    def hooks(key):
+        def on_reset():
+            # ``values`` is the notebook's own dict, kept current by the drawing cell: the picks as
+            # the reader sees them. A card already at its defaults has nothing to put back.
+            picks = _picks(values.get(key))
+            if picks and picks != defaults[key].value:
+                set_reset({_RESET: key})
+
+        def on_pick(name, now):
+            values[key] = {**(values.get(key) or {}), name: now}     # the rebuild may come before the drawing cell
+            set_reset({})
+        return on_reset, on_pick
+
+    return mo.ui.dictionary({chart.key: _controls(chart, None if chart.key == pressed else _picks(values.get(chart.key)),
+                                                  *(hooks(chart.key) if chart.source is not None else ()))
+                             for chart in cards})
 
 
 # --- drawing ------------------------------------------------------------------------------------
@@ -456,7 +583,8 @@ def card(chart: Chart, ui, theme="light", downloads: bool = False):
     """A card: its title, the "Show controls" fold, then the chart (or its table) and its note.
 
     ``ui`` is the card's own widgets (``controls_for(...)[chart.key]``). The fold stays open
-    while a reader changes the controls inside it. The card takes its colours and fonts from
+    while a reader changes the controls inside it; the card's «Reset», when it has one, closes the
+    row of controls (see :func:`controls_for`). The card takes its colours and fonts from
     ``theme``, as its chart does; the page around it is the notebook's.
     """
     t = resolve(theme)
@@ -465,8 +593,10 @@ def card(chart: Chart, ui, theme="light", downloads: bool = False):
     if chart.source is None:
         return _framed(mo.vstack([title, chart.notice or notice("No data for this chart.")], gap=0.25), t)
     values = ui.value
-    fold = mo.accordion({"Show controls": mo.hstack(
-        [ui["view"], *(ui[name] for name in _control_names(chart))], justify="start", wrap=True, gap=1)})
+    row = mo.hstack([ui["view"], *(ui[name] for name in _control_names(chart))], justify="start", wrap=True, gap=1)
+    if _RESET in values:
+        row = mo.hstack([row, ui[_RESET]], justify="space-between", align="start", widths=[1, 0], gap=1)
+    fold = mo.accordion({"Show controls": row})
     shown = (draw(lambda: table(chart, values, downloads)) if values["view"] == "Table"
              else draw(lambda: figure(chart, values, theme)))
     parts = [title, fold, shown]
