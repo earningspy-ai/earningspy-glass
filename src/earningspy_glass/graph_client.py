@@ -2211,10 +2211,12 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
         subtitle = f"{subtitle} · {left_off}"
     _layout(fig, t, title or f"{_label(payload, y)} vs {_label(payload, x)}",
             subtitle)
-    fig.update_xaxes(title=_axis_title(payload, x, hints),
-                     type="log" if _is_log(payload, x) else "linear", **axis_ticks(_fmt(payload, x)))
-    fig.update_yaxes(title=_axis_title(payload, y, hints),
-                     type="log" if _is_log(payload, y) else "linear", **axis_ticks(_fmt(payload, y)))
+    for m, update in ((x, fig.update_xaxes), (y, fig.update_yaxes)):
+        on_log = _is_log(payload, m)
+        ticks = axis_ticks(_fmt(payload, m))
+        if on_log:
+            ticks.update(log_ticks([(p.get("values") or {}).get(m) for p in usable], _fmt(payload, m)))
+        update(title=_axis_title(payload, m, hints), type="log" if on_log else "linear", **ticks)
     if ranges:
         fig.update_xaxes(range=ranges[0])
         fig.update_yaxes(range=ranges[1])
@@ -2223,6 +2225,38 @@ def scatter(payload, x="pe", y="roic", size=DEFAULT_SIZE, color=None,
 
 
 ZOOM_PAD = 0.15
+
+# A log axis's ticks, coarse to fine, within one decade: 1-2-5 for a wide spread, then the preferred
+# numbers (ISO 3: R5 and R10), whose every step is one ratio, so the gridlines fall at even distances.
+_LOG_STEPS = ((1, 2, 5), (1, 1.6, 2.5, 4, 6.3), (1, 1.25, 1.6, 2, 2.5, 3.2, 4, 5, 6.3, 8))
+LOG_TICKS_LEAST = 3   # the fewest ticks a set must put inside the values for the axis to use it
+
+
+def _log_tick_label(value, fmt):
+    """A log axis tick in its measure's format: 20x, 1.6B, 25%. Plotly sets no prefix or suffix on
+    ticks it is handed, so the label carries them."""
+    spec = _TICKS.get(fmt, {})
+    if "%" in spec.get("tickformat", ""):
+        return f"{value * 100:g}%"
+    text = next((f"{value / cut:g}{unit}" for cut, unit in ((1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K"))
+                 if value >= cut), f"{value:g}")
+    return f"{spec.get('tickprefix', '')}{text}{spec.get('ticksuffix', '')}"
+
+
+def log_ticks(values, fmt=None):
+    """The tick settings that grid a log axis evenly: the coarsest set that puts at least three ticks
+    among ``values``, labelled in ``fmt``. None of them suits (too narrow a spread): Plotly's own."""
+    vals = [v for v in values if isinstance(v, (int, float)) and v > 0]
+    if not vals:
+        return {}
+    lo, hi = min(vals), max(vals)
+    decades = range(math.floor(math.log10(lo)) - 1, math.ceil(math.log10(hi)) + 1)
+    for steps in _LOG_STEPS:
+        ticks = [round(step * 10 ** d, 10) for d in decades for step in steps]
+        if sum(lo <= tick <= hi for tick in ticks) >= LOG_TICKS_LEAST:
+            # Every tick of the decades around the values: the axis shows the ones its range holds.
+            return {"tickmode": "array", "tickvals": ticks, "ticktext": [_log_tick_label(v, fmt) for v in ticks]}
+    return {}
 
 
 def zoom_range(values, log=False):
@@ -2419,7 +2453,8 @@ def bar(payload, metric="roic", top=20, tickers=None, grouping=DEFAULT_GROUPING,
             " · ".join(filter(None, [f"top {len(rows)} by {_label(payload, metric)}", left_off])),
             height=max(340, 26 * len(rows) + 150))
     fig.update_xaxes(title=_label(payload, metric),
-                     type="log" if _is_log(payload, metric) else "linear")
+                     type="log" if _is_log(payload, metric) else "linear",
+                     **(log_ticks(values, _fmt(payload, metric)) if _is_log(payload, metric) else {}))
     _declare_named(fig, [metric])
     return fig
 
