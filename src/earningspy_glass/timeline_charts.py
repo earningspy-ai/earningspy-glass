@@ -245,7 +245,7 @@ _FORMAT_FAMILY = {
     "percent_signed": "percent",
     "ratio": "ratio",
     "ratio_2dp": "ratio",
-    "ratio_x": "ratio",
+    "ratio_x": "multiple",          # a price over earnings (20x) does not share a scale with a ratio (1.5)
     "currency": "currency",
     "currency_compact": "currency",
     "currency_2dp": "currency",
@@ -1100,6 +1100,7 @@ def _radar_hover(payload, quarter, metric, label, value, mode):
 _FAMILY_LABEL = {
     "percent": "percent (%)",
     "ratio": "ratio",
+    "multiple": "multiple (x)",
     "currency": "currency ($, billions)",
     "currency_per_share": "currency per share ($/sh)",
     "count": "count",

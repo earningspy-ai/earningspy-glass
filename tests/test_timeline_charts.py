@@ -87,6 +87,12 @@ class TestBars:
         assert any("<br>" in str(t) for t in dated.layout.xaxis.ticktext)
         assert not any("<br>" in str(t) for t in plain.layout.xaxis.ticktext)
 
+    def test_a_multiple_does_not_share_a_scale_with_a_ratio(self, timeline_pre):
+        payload = {**timeline_pre, "metrics": {**timeline_pre["metrics"],
+                                               "P/E": {**timeline_pre["metrics"]["P/E"], "format": "ratio_x"}}}
+        with pytest.raises(ChartError, match="do not share a scale"):
+            bars(payload, ["P/E", "CURR_R"])
+
     def test_family_of_quant_is_percentile(self, timeline_pre_quant):
         assert _family(timeline_pre_quant, "ROIC_QUANT") == "percentile"
 
