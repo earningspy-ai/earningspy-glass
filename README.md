@@ -107,6 +107,21 @@ grid(cards, ui)              # in the next: one card per row
 `grid(cards, ui, theme=mine)` draws the whole dashboard in a theme of your own: each card
 takes its ground, border and fonts from the theme, as its chart does.
 
+To give each card a **Reset** button, beside its controls, that puts them back to their defaults
+and leaves the other cards as the reader set them (a card already at its defaults stays as it is),
+use three cells. The measures of a timeline's bars then follow the pick too: once one is chosen,
+the list offers only those that share its scale, and every measure again once none is.
+
+```python
+get_reset, set_reset = mo.state({}, allow_self_loops=True)   # cell 1: asks for a rebuild, keeps the picks
+held = {}
+
+ui = controls_for(cards, values=held, reset=(get_reset, set_reset))   # cell 2
+
+held.update(ui.value)                    # cell 3: keep what the reader picked, and draw
+grid(cards, ui)
+```
+
 ## Tiers
 
 Live data needs a key from [earningspy.ai](https://earningspy.ai). **bronze** is every

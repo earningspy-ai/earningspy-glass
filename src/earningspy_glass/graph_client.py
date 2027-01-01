@@ -467,9 +467,12 @@ def name_corners(fig, x_name, y_name, best, t):
                            font=dict(size=10.5, color=t["ink"] if best == (bool(cx), bool(cy)) else t["muted"]))
 
 
-# An axis reads its values as the hover does: a return as 25%, a multiple as 20x.
+# An axis reads its values as the hover does: a return as 25%, a multiple as 20x, money in $ (billions as B).
 _TICKS = {"percent": {"tickformat": "~%"}, "percent_fraction": {"tickformat": "~%"},
-          "percent_signed": {"tickformat": "+~%"}, "ratio_x": {"ticksuffix": "x"}}
+          "percent_signed": {"tickformat": "+~%"}, "ratio_x": {"ticksuffix": "x"},
+          "currency": {"tickprefix": "$", "exponentformat": "B"},
+          "currency_compact": {"tickprefix": "$", "exponentformat": "B"},
+          "currency_per_share": {"tickprefix": "$"}, "currency_2dp": {"tickprefix": "$"}}
 
 
 def axis_ticks(fmt):

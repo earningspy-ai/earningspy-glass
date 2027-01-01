@@ -256,7 +256,8 @@ class Timeline:
               if notes else "no notes")
         return notes
 
-    def bars(self, measures, show_dates=False, theme="light", title=None, regime=None, last=5):
+    def bars(self, measures, show_dates=False, theme="light", title=None, regime=None, last=5,
+             versus=None, versus_as="line"):
         """Bar one or several measures across the quarters.
 
         One measure reads as "how has this moved"; several share the Y axis only
@@ -268,19 +269,24 @@ class Timeline:
         before it, the shape of the VIX curve and the market state — on every view,
         the outcomes included (read from the same reports' fundamentals).
         ``regime=False`` leaves the bars alone; ``regime=True`` insists on it (an
-        error when the market regime cannot be read). See
-        :func:`earningspy_glass.timeline_bars`.
+        error when the market regime cannot be read).
+        ``versus`` sets any other measure beside the bars instead, on its own right
+        axis when its unit differs, drawn as a ``"line"`` or as ``"bars"``
+        (``versus_as``). See :func:`earningspy_glass.timeline_bars`.
         """
-        if regime is None:               # by default: the market, whenever it can be read
-            regime = (_regime.carried(self.payload.get("data") or [])
-                      or self._fetch_regime is not None)
+        if regime is None:               # by default: the market, whenever it can be read, unless a measure takes its place
+            regime = versus is None and (_regime.carried(self.payload.get("data") or [])
+                                         or self._fetch_regime is not None)
         payload = self._regime_payload() if regime else self.payload
         fig = _timeline_bars(payload, measures, show_dates=show_dates,
-                             theme=theme, title=title, regime=regime, last=last)
-        self._notes = _timeline_gaps(self.payload, measures, last=last)
+                             theme=theme, title=title, regime=regime, last=last,
+                             versus=versus, versus_as=versus_as)
+        shown = ([measures] if isinstance(measures, str) else list(measures)) + ([versus] if versus else [])
+        self._notes = _timeline_gaps(self.payload, shown, last=last)
         return stamp_timeline(self._finish(fig, theme, "bars"), self.payload, "bars",
                               {"measures": measures, "show_dates": show_dates,
-                               "theme": theme, "title": title, "regime": regime, "last": last})
+                               "theme": theme, "title": title, "regime": regime, "last": last,
+                               "versus": versus, "versus_as": versus_as if versus else None})
 
     def compare(self, measure, show_dates=False, theme="light", title=None, last=5):
         """Compare a measure's pre-print and post-print reading, per quarter.

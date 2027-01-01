@@ -63,6 +63,153 @@ def test_a_timeline_card_draws_its_own_method(timeline):
         assert figure(chart, controls(chart).value).layout.title.text
 
 
+def test_a_timeline_bars_card_sets_a_measure_beside_the_bars_or_keeps_the_market(timeline):
+    chart = Chart("b", "EPS", timeline, "bars", {"measures": "EPS"})
+    values = controls(chart).value
+    assert (values["versus"], values["versus_as"]) == ("", "line")
+    assert any(tr.name == "VIX 2w pre-report" for tr in figure(chart, values).data)
+    drawn = figure(chart, {**values, "versus": "ROIC", "versus_as": "bars"})
+    assert [(tr.type, tr.yaxis) for tr in drawn.data if tr.name == "ROIC"] == [("bar", "y2")]
+
+
+# --- starting where the reader left off, and the Reset ------------------------------------------
+
+def _second(widget):
+    return list(widget.options.values())[1]
+
+
+def test_every_kind_of_control_starts_at_the_readers_earlier_pick():
+    chart = Chart("s", "Signals", sample("signals"), "scatter")
+    ui = controls(chart)
+    stops = ui["market_cap"].steps
+    picked = {**ui.value, "view": "Table", "x": _second(ui["x"]), "action": "SELL", "sector": _second(ui["sector"]),
+              "sp500": True, "week": _second(ui["week"]), "highlight": "ZZMB", "market_cap": [stops[1], stops[-2]]}
+    assert controls(chart, picked).value == picked
+
+
+def test_a_pick_the_data_no_longer_offers_falls_back_to_the_default(peers, calendar):
+    chart = Chart("c", "Calendar", calendar, "scatter", {"x": "ep_quant", "y": "roic_quant"})
+    default = controls(chart).value
+    stale = {**default, "x": "NOT_SERVED", "sector": "Nowhere", "highlight": "ZZNOPE", "view": "Map"}
+    assert controls(chart, stale).value == default
+    signals = Chart("s", "Signals", sample("signals"), "scatter")
+    assert controls(signals, {**controls(signals).value, "action": "HOLD", "week": "1999-01-04"}).value == \
+        controls(signals).value
+
+
+class _State:
+    """mo.state's pair, outside a notebook: what the cell would read, and every call of the setter."""
+
+    def __init__(self):
+        self.value, self.calls = {}, []
+
+    def get(self):
+        return self.value
+
+    def set(self, value):
+        self.calls.append(value)
+        self.value = value
+
+
+def _press(ui, key):
+    """Press a card's Reset as a reader would: marimo's copy of the button counts the press."""
+    button = ui[key]["reset"]
+    button._update(button.value + 1)
+
+
+def _cards(peers, timeline):
+    return [Chart("a", "A", peers, "scatter", {"x": "pe", "y": "roic"}),
+            Chart("b", "B", timeline, "bars", {"measures": "EPS"}),
+            Chart("x", "X", None, "dumbbell")]
+
+
+def test_a_reset_puts_back_its_own_card_and_keeps_every_other(peers, timeline):
+    cards, state = _cards(peers, timeline), _State()
+    held = {"a": {**controls(cards[0]).value, "y": "gross_margin"}, "b": {**controls(cards[1]).value, "last": 8}}
+    ui = controls_for(cards, values=held, reset=(state.get, state.set))
+    _press(ui, "a")
+    assert state.calls == [{"reset": "a"}]                           # the notebook rebuilds the controls ...
+    rebuilt = controls_for(cards, values=held, reset=(state.get, state.set)).value
+    assert {k: {n: v for n, v in rebuilt[k].items() if n != "reset"} for k in "ab"} == \
+        {"a": controls(cards[0]).value, "b": held["b"]}              # ... "a" at its defaults, "b" as the reader set it
+    again = controls_for(cards, values=held, reset=(state.get, state.set)).value
+    assert again["a"]["y"] == "gross_margin" and len(state.calls) == 1   # and the request is handled once
+
+
+def test_a_reset_on_a_card_already_at_its_defaults_does_nothing(peers, timeline):
+    cards, state = _cards(peers, timeline), _State()
+    held = {}
+    ui = controls_for(cards, values=held, reset=(state.get, state.set))
+    held.update(ui.value)                                            # what the drawing cell keeps
+    _press(ui, "a")
+    assert state.calls == []                                         # no rebuild: the chart stays as drawn
+
+
+def test_each_card_with_data_has_a_reset_beside_its_controls(peers, timeline):
+    cards, state = _cards(peers, timeline), _State()
+    ui = controls_for(cards, reset=(state.get, state.set))
+    assert "reset" in ui.value["a"] and "reset" not in ui.value["x"]
+    assert "Reset" in _text(grid(cards, ui)) and "Reset" not in _text(card(cards[0], controls(cards[0])))
+    chart = Chart("s", "Value", peers, "scatter", {"x": "pe", "y": "roic"})
+    assert figure(chart, controls_for([chart], reset=(state.get, state.set)).value["s"]).layout.title.text
+
+
+def _choose(widget, keys):
+    """Pick measures as a reader would: marimo's copy of the list takes their labels."""
+    labels = {key: label for label, key in widget.options.items()}
+    widget._update([labels[k] for k in keys])
+
+
+def test_the_measures_of_a_timeline_bars_card_follow_the_pick(timeline):
+    chart, state, held = Chart("b", "EPS", timeline, "bars", {"measures": "EPS"}), _State(), {}
+    every = set(controls(chart)["measures"].options.values())
+    ui = controls_for([chart], values=held, reset=(state.get, state.set))
+    assert set(ui["b"]["measures"].options.values()) == {"EPS"} < every     # only what shares EPS's scale
+    held.update(ui.value)
+    _choose(ui["b"]["measures"], [])                                         # the reader clears the pick ...
+    assert state.calls == [{}] and held["b"]["measures"] == []
+    ui = controls_for([chart], values=held, reset=(state.get, state.set))
+    assert set(ui["b"]["measures"].options.values()) == every                # ... and every measure is offered again
+    _choose(ui["b"]["measures"], ["ROIC"])
+    ui = controls_for([chart], values=held, reset=(state.get, state.set))
+    offered = set(ui["b"]["measures"].options.values())
+    assert "ROIC" in offered and "EPS" not in offered and ui.value["b"]["measures"] == ["ROIC"]
+    _choose(ui["b"]["measures"], ["ROIC", sorted(offered - {"ROIC"})[0]])  # one more on the same scale
+    assert len(state.calls) == 2                                             # keeps the list: no rebuild
+
+
+def test_the_versus_of_a_timeline_bars_card_is_one_choice_from_the_whole_list(timeline):
+    chart = Chart("b", "EPS", timeline, "bars", {"measures": "EPS"})
+    versus = controls_for([chart], reset=(_State().get, _State().set))["b"]["versus"]
+    assert not isinstance(versus.value, list)
+    assert set(versus.options.values()) == {"", "-", *controls(chart)["measures"].options.values()}
+
+
+def test_a_timeline_bars_card_can_set_nothing_beside_the_bars(timeline):
+    chart = Chart("b", "EPS", timeline, "bars", {"measures": "EPS"})
+    values = controls(chart).value
+    drawn = figure(chart, {**values, "versus": "-"})
+    assert any(tr.name == "VIX 2w pre-report" for tr in figure(chart, values).data)    # the market, by default
+    assert not any(tr.name == "VIX 2w pre-report" for tr in drawn.data)
+    assert not any(getattr(tr, "yaxis", None) == "y2" for tr in drawn.data)
+    assert controls(chart, {**values, "versus": "-"}).value["versus"] == "-"     # kept across a rebuild
+
+
+def test_a_reset_needs_a_state_that_lets_its_cell_rerun(peers):
+    def get():
+        return {}
+    get.allow_self_loops = False
+    with pytest.raises(ChartError, match="allow_self_loops=True"):
+        controls_for([Chart("a", "A", peers, "scatter")], reset=(get, lambda value: None))
+
+
+def test_the_reset_closes_the_row_of_controls_inside_the_fold(peers):
+    chart = Chart("a", "A", peers, "scatter", {"x": "pe", "y": "roic"})
+    shown = _text(card(chart, controls_for([chart], reset=(_State().get, _State().set))["a"]))
+    fold = shown[shown.index("Show controls"):]
+    assert "↺ Reset" in fold
+
+
 def test_every_card_has_its_fold_and_draws_its_chart(peers):
     chart = Chart("s", "Value against quality", peers, "scatter", {"x": "pe", "y": "roic"})
     shown = _text(card(chart, controls(chart)))
