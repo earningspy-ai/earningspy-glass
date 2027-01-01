@@ -268,6 +268,9 @@ def _same_scale(source, options, picked):
     return {label: key for label, key in options.items() if _scale(source.payload, key) in scales}
 
 
+_NO_VERSUS = "-"   # the bars alone: neither the market nor a measure beside them; never a measure's key
+
+
 def _control(chart, name, on_pick=None):
     source, params = chart.source, chart.params
     label = _LABELS.get(name, name)
@@ -321,7 +324,7 @@ def _control(chart, name, on_pick=None):
     if name == "sp500":
         return mo.ui.checkbox(value=bool(params.get(name)), label=label)
     if name == "versus":                  # empty: the market regime keeps the right axis
-        options = {"The market (VIX)": "", **_measures(source)}
+        options = {"The market (VIX)": "", "Nothing": _NO_VERSUS, **_measures(source)}
         return mo.ui.dropdown(options, value=_pick(options, params.get(name)) or "The market (VIX)", label=label,
                               searchable=True)
     if name == "versus_as":
@@ -466,6 +469,9 @@ def _arguments(chart, values):
         if name in ("metrics", "measures", "tickers"):
             if value:
                 args[name] = list(value)
+        elif name == "versus" and value == _NO_VERSUS:
+            args.pop(name, None)
+            args["regime"] = False
         elif name in _CHOICES:
             if value:
                 args[name] = value

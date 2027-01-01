@@ -182,7 +182,17 @@ def test_the_versus_of_a_timeline_bars_card_is_one_choice_from_the_whole_list(ti
     chart = Chart("b", "EPS", timeline, "bars", {"measures": "EPS"})
     versus = controls_for([chart], reset=(_State().get, _State().set))["b"]["versus"]
     assert not isinstance(versus.value, list)
-    assert set(versus.options.values()) == {"", *controls(chart)["measures"].options.values()}
+    assert set(versus.options.values()) == {"", "-", *controls(chart)["measures"].options.values()}
+
+
+def test_a_timeline_bars_card_can_set_nothing_beside_the_bars(timeline):
+    chart = Chart("b", "EPS", timeline, "bars", {"measures": "EPS"})
+    values = controls(chart).value
+    drawn = figure(chart, {**values, "versus": "-"})
+    assert any(tr.name == "VIX 2w pre-report" for tr in figure(chart, values).data)    # the market, by default
+    assert not any(tr.name == "VIX 2w pre-report" for tr in drawn.data)
+    assert not any(getattr(tr, "yaxis", None) == "y2" for tr in drawn.data)
+    assert controls(chart, {**values, "versus": "-"}).value["versus"] == "-"     # kept across a rebuild
 
 
 def test_a_reset_needs_a_state_that_lets_its_cell_rerun(peers):
